@@ -10,11 +10,13 @@ import { errorText, request } from '@/lib/client';
 export function AuthForm({
   mode = 'login',
   local = false,
+  allowUsername = false,
   token,
   invalid = false,
 }: {
   mode?: 'login' | 'forgot' | 'reset';
   local?: boolean;
+  allowUsername?: boolean;
   token?: string;
   invalid?: boolean;
 }) {
@@ -26,6 +28,7 @@ export function AuthForm({
   const [success, setSuccess] = useState(false);
   const [pending, setPending] = useState(false);
   const router = useRouter();
+  const acceptsUsername = mode === 'login' && allowUsername;
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError('');
@@ -116,13 +119,13 @@ export function AuthForm({
           ) : (
             <form className="stack" onSubmit={submit}>
               {mode !== 'reset' && (
-                <Field label="Email address">
+                <Field label={acceptsUsername ? 'Email address or username' : 'Email address'}>
                   <input
-                    type="email"
+                    type={acceptsUsername ? 'text' : 'email'}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    autoComplete="email"
-                    placeholder="you@company.com"
+                    autoComplete={mode === 'login' ? 'username' : 'email'}
+                    placeholder={acceptsUsername ? 'Email address or username' : 'you@company.com'}
                     required
                   />
                 </Field>

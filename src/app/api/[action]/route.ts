@@ -9,6 +9,7 @@ import {
   logout,
   profile,
   publicOrigin,
+  resolveLoginEmail,
   resetPassword,
   secureCookies,
 } from '@/lib/auth';
@@ -147,7 +148,11 @@ export async function POST(request: Request, { params }: Context) {
     if (action === 'login') {
       const data = z
         .object({
-          email: z.email().transform((s) => s.toLowerCase()),
+          email: z.preprocess(
+            (identifier) =>
+              typeof identifier === 'string' ? resolveLoginEmail(identifier) : identifier,
+            z.email(),
+          ),
           password: z.string().max(200).min(1),
           remember: z.boolean(),
         })

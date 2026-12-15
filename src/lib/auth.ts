@@ -45,6 +45,15 @@ function localAccounts() {
     };
   });
 }
+export function demoAdminLoginAlias() {
+  return hosted ? process.env.DEMO_ADMIN_LOGIN_ALIAS?.trim().toLowerCase() : undefined;
+}
+export function resolveLoginEmail(identifier: string) {
+  const normalized = identifier.trim().toLowerCase();
+  if (normalized && normalized === demoAdminLoginAlias())
+    return (process.env.DEMO_ADMIN_EMAIL || 'admin@familymart.demo').trim().toLowerCase();
+  return normalized;
+}
 type Credential = Profile & { hash?: string; demoPassword?: string };
 async function getAccount(field: 'id' | 'email', value: string): Promise<Credential | undefined> {
   if (hosted) {
