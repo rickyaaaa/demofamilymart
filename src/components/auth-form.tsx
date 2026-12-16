@@ -47,6 +47,119 @@ export function AuthForm({
       setPending(false);
     }
   }
+  const form = (
+    <div className="auth-form-wrap">
+      {mode !== 'login' && (
+        <div className="mobile-brand">
+          <Brand />
+        </div>
+      )}
+      <Badge tone="blue">{local ? 'Local demo workspace' : 'Staff workspace'}</Badge>
+      <h1>
+        {mode === 'login'
+          ? 'Sign in'
+          : mode === 'forgot'
+            ? 'Reset your password'
+            : 'Choose a new password'}
+      </h1>
+      <p>
+        {mode === 'login'
+          ? 'Access campaign management and retail media analytics.'
+          : mode === 'forgot'
+            ? 'Enter your work email to request a recovery link.'
+            : 'Use at least 12 characters.'}
+      </p>
+      {error && <ErrorState message={error} />}
+      {success ? (
+        <div className="auth-success">
+          <CheckCircle2 size={24} />
+          <strong>{mode === 'forgot' ? 'Recovery requested' : 'Password updated'}</strong>
+          <p>
+            {mode === 'forgot'
+              ? local
+                ? 'When local password recovery is enabled, the demo operator can retrieve the link from the server terminal.'
+                : 'If this email has an account, a recovery link will be sent.'
+              : 'Sign in with your new password.'}
+          </p>
+          <Button asChild>
+            <Link href="/login">Back to sign in</Link>
+          </Button>
+        </div>
+      ) : (
+        <form className="stack" onSubmit={submit}>
+          {mode !== 'reset' && (
+            <Field label={acceptsUsername ? 'Email address or username' : 'Email address'}>
+              <input
+                type={acceptsUsername ? 'text' : 'email'}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete={mode === 'login' ? 'username' : 'email'}
+                placeholder={acceptsUsername ? 'Email address or username' : 'you@company.com'}
+                required
+              />
+            </Field>
+          )}
+          {mode !== 'forgot' && (
+            <div className="field">
+              <label htmlFor="account-password">
+                {mode === 'reset' ? 'New password' : 'Password'}
+              </label>
+              <div className="password-field">
+                <input
+                  id="account-password"
+                  type={revealed ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  minLength={mode === 'reset' ? 12 : undefined}
+                  autoComplete={mode === 'reset' ? 'new-password' : 'current-password'}
+                  placeholder="Enter your password"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setRevealed(!revealed)}
+                  aria-label={revealed ? 'Hide password' : 'Show password'}
+                >
+                  {revealed ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+            </div>
+          )}
+          {mode === 'login' && (
+            <div className="form-between">
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(e) => setRemember(e.target.checked)}
+                />{' '}
+                Remember me
+              </label>
+              <Link href="/forgot-password">Forgot password?</Link>
+            </div>
+          )}
+          <Button type="submit" disabled={pending} size="lg">
+            {pending
+              ? 'Please wait…'
+              : mode === 'login'
+                ? 'Sign in'
+                : mode === 'forgot'
+                  ? 'Request recovery link'
+                  : 'Update password'}
+            <ArrowRight size={17} />
+          </Button>
+          {mode !== 'login' && (
+            <Link className="back-link" href="/login">
+              <ArrowLeft size={14} /> Back to sign in
+            </Link>
+          )}
+        </form>
+      )}
+    </div>
+  );
+
+  if (mode === 'login') return form;
+
   return (
     <main className="auth-shell">
       <aside className="auth-brand-panel">
@@ -81,112 +194,7 @@ export function AuthForm({
         <Link className="back-link" href="/">
           <ArrowLeft size={16} /> Demo home
         </Link>
-        <div className="auth-form-wrap">
-          <div className="mobile-brand">
-            <Brand />
-          </div>
-          <Badge tone="blue">{local ? 'Local demo workspace' : 'Staff workspace'}</Badge>
-          <h1>
-            {mode === 'login'
-              ? 'Sign in'
-              : mode === 'forgot'
-                ? 'Reset your password'
-                : 'Choose a new password'}
-          </h1>
-          <p>
-            {mode === 'login'
-              ? 'Access campaign management and retail media analytics.'
-              : mode === 'forgot'
-                ? 'Enter your work email to request a recovery link.'
-                : 'Use at least 12 characters.'}
-          </p>
-          {error && <ErrorState message={error} />}
-          {success ? (
-            <div className="auth-success">
-              <CheckCircle2 size={24} />
-              <strong>{mode === 'forgot' ? 'Recovery requested' : 'Password updated'}</strong>
-              <p>
-                {mode === 'forgot'
-                  ? local
-                    ? 'When local password recovery is enabled, the demo operator can retrieve the link from the server terminal.'
-                    : 'If this email has an account, a recovery link will be sent.'
-                  : 'Sign in with your new password.'}
-              </p>
-              <Button asChild>
-                <Link href="/login">Back to sign in</Link>
-              </Button>
-            </div>
-          ) : (
-            <form className="stack" onSubmit={submit}>
-              {mode !== 'reset' && (
-                <Field label={acceptsUsername ? 'Email address or username' : 'Email address'}>
-                  <input
-                    type={acceptsUsername ? 'text' : 'email'}
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    autoComplete={mode === 'login' ? 'username' : 'email'}
-                    placeholder={acceptsUsername ? 'Email address or username' : 'you@company.com'}
-                    required
-                  />
-                </Field>
-              )}
-              {mode !== 'forgot' && (
-                <div className="field">
-                  <label htmlFor="account-password">
-                    {mode === 'reset' ? 'New password' : 'Password'}
-                  </label>
-                  <div className="password-field">
-                    <input
-                      id="account-password"
-                      type={revealed ? 'text' : 'password'}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      minLength={mode === 'reset' ? 12 : undefined}
-                      autoComplete={mode === 'reset' ? 'new-password' : 'current-password'}
-                      placeholder="Enter your password"
-                      required
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setRevealed(!revealed)}
-                      aria-label={revealed ? 'Hide password' : 'Show password'}
-                    >
-                      {revealed ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </button>
-                  </div>
-                </div>
-              )}
-              {mode === 'login' && (
-                <div className="form-between">
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={remember}
-                      onChange={(e) => setRemember(e.target.checked)}
-                    />{' '}
-                    Remember me
-                  </label>
-                  <Link href="/forgot-password">Forgot password?</Link>
-                </div>
-              )}
-              <Button type="submit" disabled={pending} size="lg">
-                {pending
-                  ? 'Please wait…'
-                  : mode === 'login'
-                    ? 'Sign in'
-                    : mode === 'forgot'
-                      ? 'Request recovery link'
-                      : 'Update password'}
-                <ArrowRight size={17} />
-              </Button>
-              {mode !== 'login' && (
-                <Link className="back-link" href="/login">
-                  <ArrowLeft size={14} /> Back to sign in
-                </Link>
-              )}
-            </form>
-          )}
-        </div>
+        {form}
         <span className="auth-entry-foot">FamilyMart WiFi Media · Unofficial demo</span>
       </section>
     </main>
