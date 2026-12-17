@@ -13,8 +13,10 @@ import {
   type BoardMove,
 } from './game-boards';
 import {
+  accessMethods,
   campaignFor,
   dateKey,
+  defaultAccess,
   publicCampaign,
   voucherStatus,
   type Campaign,
@@ -31,10 +33,12 @@ const actions = z.discriminatedUnion('step', [
   }),
   z.object({
     step: z.literal('consent'),
+    method: z.enum(accessMethods).default('phone'),
     phone: z
       .string()
       .trim()
-      .regex(/^8[0-9]{8,11}$/, 'Masukkan 9–12 digit yang dimulai dengan 8.'),
+      .regex(/^8[0-9]{8,11}$/, 'Masukkan 9–12 digit yang dimulai dengan 8.')
+      .optional(),
     terms: z.literal(true),
     privacy: z.literal(true),
     marketing: z.boolean(),
@@ -115,7 +119,7 @@ export function portalView(draft: State, key: string, code: string, preview = ''
     store: { code: store.code, name: store.name, city: store.city },
     campaign: pinned ? publicCampaign(pinned) : null,
     sponsor: sponsor ? { name: sponsor.name, color: sponsor.color, logo: sponsor.logo } : null,
-    settings: draft.settings,
+    settings: { ...draft.settings, access: draft.settings.access ?? defaultAccess },
     session: session
       ? {
           consent: session.consent,
@@ -227,15 +231,20 @@ export function advance(draft: State, key: string, code: string, action: Action)
   if (!session) throw new Problem('Buka kembali portal untuk memulai sesi.', 409);
   if (action.step === 'consent') {
     if (!session.consent) {
-      if (!demoPhone.verifyExample(action.phone).accepted)
+      const access = draft.settings.access ?? defaultAccess;
+      if (!access.methods.includes(action.method))
+        throw new Problem('Metode masuk sudah berubah. Muat ulang portal untuk melanjutkan.', 409);
+      if (action.method === 'phone' && (!action.phone || !demoPhone.verifyExample(action.phone).accepted))
         throw new Problem('Nomor contoh tidak valid.');
       session.campaign = campaign?.id ?? '';
       session.sponsor = campaign?.sponsor ?? '';
       session.config = campaign ? structuredClone(campaign) : undefined;
       session.consent = now();
       session.marketing = action.marketing;
-      session.visitor = digest('visitor:' + action.phone);
-      event(draft, session, 'consent_submitted');
+      session.method = action.method;
+      session.visitor =
+        action.method === 'phone' ? digest('visitor:' + action.phone) : digest('demo:' + key);
+      event(draft, session, 'consent_submitted', { method: action.method });
     }
     return portalView(draft, key, code);
   }
@@ -273,7 +282,7 @@ export function advance(draft: State, key: string, code: string, action: Action)
       (s) => s.campaign === session.campaign && s.id !== session.id,
     );
     if (previous.some((s) => s.visitor === session.visitor && s.gameStarted))
-      throw new Problem('Nomor demo ini sudah menggunakan kesempatan bermain.', 409);
+      throw new Problem('Kesempatan bermain sudah digunakan.', 409);
     if (previous.filter((s) => s.gameStarted).length >= current.maxParticipants && !session.gameStarted)
       throw new Problem('Batas partisipasi kampanye tercapai.', 409);
     if (action.step === 'game' && !session.gameStarted) {

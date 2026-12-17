@@ -227,6 +227,7 @@ export async function POST(request: Request, { params }: Context) {
           if (campaign.id && index < 0) throw new Problem('Campaign was not found.', 404);
           const updated = {
             ...campaign,
+            bannerFormat: campaign.bannerFormat ?? state.campaigns[index]?.bannerFormat ?? 'medium',
             id: campaign.id || randomUUID(),
             stores: [...new Set(campaign.stores)],
           };
@@ -338,7 +339,8 @@ export async function POST(request: Request, { params }: Context) {
             }
             return { ok: true };
           }
-          state.settings = settingsSchema.parse(payload);
+          const setting = settingsSchema.parse(payload);
+          state.settings = { ...setting, access: setting.access ?? state.settings.access };
           audit(state, user, 'settings_updated', 'portal');
           return state.settings;
         }),

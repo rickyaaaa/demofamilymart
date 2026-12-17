@@ -5,16 +5,16 @@ import {
   ArrowRight,
   Bike,
   Check,
-  CheckCircle2,
   ChevronRight,
   CircleHelp,
   Coffee,
   Copy,
+  Eye,
+  EyeOff,
   ExternalLink,
   Gift,
   Globe,
   MapPin,
-  ShieldCheck,
   Ticket,
   Wifi,
   X,
@@ -24,7 +24,14 @@ import JsBarcode from 'jsbarcode';
 import { Brand, ErrorState, Loading, Qr } from '@/components/ui/shared';
 import { Button } from '@/components/ui/button';
 import { errorText, request } from '@/lib/client';
-import { gameNames, rupiah, type Game } from '@/lib/model';
+import {
+  defaultAccess,
+  gameNames,
+  rupiah,
+  type AccessMethod,
+  type BannerFormat,
+  type Game,
+} from '@/lib/model';
 import { type BoardMove } from '@/lib/game-boards';
 import { MemoryGame, PuzzleGame, ScratchCard } from './mini-games';
 import type { PortalData } from '@/lib/journey';
@@ -32,6 +39,7 @@ import type { PortalData } from '@/lib/journey';
 type Phase =
   'welcome' | 'consent' | 'sponsor' | 'connected' | 'games' | 'play' | 'social' | 'reward' | 'done';
 type StageData = NonNullable<PortalData['campaign']>;
+export type PreviewScreen = 'welcome' | 'consent' | 'sponsor' | 'connected';
 const phaseFrom = (data: PortalData): Phase =>
   data.voucher
     ? 'reward'
@@ -84,24 +92,75 @@ function Barcode({ code }: { code: string }) {
   }, [code]);
   return <svg ref={ref} role="img" aria-label={'Barcode voucher ' + code} />;
 }
-function Creative({ campaign, sponsor }: { campaign: StageData; sponsor: PortalData['sponsor'] }) {
+function Creative({
+  campaign,
+  sponsor,
+  format = 'medium',
+}: {
+  campaign: StageData;
+  sponsor: PortalData['sponsor'];
+  format?: BannerFormat;
+}) {
+  const name = sponsor?.name || 'Sponsor demo';
+  const headline = campaign.name === 'Kopi Loka Spin & Win' ? 'Putar roda, raih hadiah' : campaign.name;
   return (
-    <div
-      className={'portal-creative ' + (campaign.banner ? 'with-image' : '')}
-      style={{
-        backgroundColor: sponsor?.color || '#00783f',
-        ...(campaign.banner
-          ? { backgroundImage: 'url("' + campaign.banner.replaceAll('"', '%22') + '")' }
-          : {}),
-      }}
-    >
-      <div>
-        {sponsor?.logo ? (
-          <img alt={sponsor.name} className="sponsor-logo" src={sponsor.logo} />
+    <div className={'portal-creative portal-creative--' + format}>
+      {campaign.banner && (
+        <img className="portal-creative-photo" src={campaign.banner} alt="" width={768} height={512} />
+      )}
+      <div className="portal-creative-copy">
+        {sponsor?.logo && format !== 'small' ? (
+          <img alt={name} className="sponsor-logo" src={sponsor.logo} width={70} height={40} />
         ) : (
-          <strong>{sponsor?.name || 'Sponsor demo'}</strong>
+          <strong>Sponsor · {name}</strong>
         )}
-        <span>{campaign.name}</span>
+        <span>{headline}</span>
+      </div>
+    </div>
+  );
+}
+
+const methodLabels: Record<AccessMethod, string> = {
+  phone: 'No. HP',
+  email: 'Email',
+  account: 'Akun WiFi',
+  direct: 'Langsung',
+};
+
+function AccountFields() {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="portal-account-fields">
+      <label className="field">
+        <span>Username WiFi</span>
+        <input
+          type="text"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="Username contoh"
+          required
+          pattern=".*\S.*"
+        />
+      </label>
+      <div className="field">
+        <label htmlFor="portal-demo-password">Password WiFi</label>
+        <div className="portal-password-field">
+          <input
+            id="portal-demo-password"
+            type={visible ? 'text' : 'password'}
+            autoComplete="new-password"
+            placeholder="Password contoh"
+            required
+            pattern=".*\S.*"
+          />
+          <button
+            type="button"
+            aria-label={visible ? 'Sembunyikan password' : 'Lihat password'}
+            onClick={() => setVisible(!visible)}
+          >
+            {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -136,9 +195,32 @@ function Wheel({ campaign, rotate, moving }: { campaign: StageData; rotate: numb
     </div>
   );
 }
-export function Portal({ store, via, preview }: { store: string; via: string; preview?: string }) {
-  const [data, setData] = useState<PortalData | null>(null);
-  const [phase, setPhase] = useState<Phase>('welcome');
+export function Portal({
+  store,
+  via,
+  preview,
+  banner,
+  formDemo = false,
+  draft,
+}: {
+  store: string;
+  via: string;
+  preview?: string;
+  banner?: BannerFormat;
+  formDemo?: boolean;
+  draft?: { data: PortalData; screen: PreviewScreen; navigate: (screen: PreviewScreen) => void };
+}) {
+  const [liveData, setData] = useState<PortalData | null>(null);
+  const [livePhase, setPhase] = useState<Phase>('welcome');
+  const data = draft?.data ?? liveData;
+  const phase = draft?.screen ?? livePhase;
+  const navigate = draft?.navigate ?? setPhase;
+  const isolated = Boolean(draft || preview || formDemo || banner);
+  const [previewStart, setPreviewStart] = useState(0);
+  const [chosenMethod, setChosenMethod] = useState<AccessMethod>();
+  const access = data?.settings.access ?? defaultAccess;
+  const method =
+    chosenMethod && access.methods.includes(chosenMethod) ? chosenMethod : access.defaultMethod;
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -158,11 +240,14 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
   const awaiting = useRef(false);
   const impressionRequest = useRef(false);
   const send = useCallback(
-    async (step: string, values: Record<string, unknown> = {}) =>
-      request<PortalData>('/api/journey', { store, step, ...values }),
-    [store],
+    async (step: string, values: Record<string, unknown> = {}) => {
+      if (isolated) throw new Error('Sesi pratinjau hanya berjalan di perangkat ini.');
+      return request<PortalData>('/api/journey', { store, step, ...values });
+    },
+    [store, isolated],
   );
   useEffect(() => {
+    if (draft) return;
     let current = true;
     async function boot() {
       try {
@@ -171,10 +256,11 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
           encodeURIComponent(store) +
           (preview ? '&preview=' + encodeURIComponent(preview) : '');
         let value = await request<PortalData>(path);
-        if (!preview && !value.session) value = await send('open', { via });
+        if (isolated) value = { ...value, session: null, voucher: null };
+        else if (!value.session) value = await send('open', { via });
         if (!current) return;
         setData(value);
-        setPhase(phaseFrom(value));
+        setPhase(formDemo ? 'consent' : phaseFrom(value));
       } catch (e) {
         if (current) setError(errorText(e));
       }
@@ -183,10 +269,10 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
     return () => {
       current = false;
     };
-  }, [store, preview, via, send, retry]);
+  }, [store, preview, via, send, retry, formDemo, isolated, draft]);
   const pendingVoucherCode = data?.voucher?.status === 'Claimed' ? data.voucher.code : null;
   useEffect(() => {
-    if (phase !== 'reward' || !pendingVoucherCode || preview) return;
+    if (phase !== 'reward' || !pendingVoucherCode || isolated) return;
     let current = true;
     const timer = setInterval(async () => {
       try {
@@ -204,16 +290,18 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
       current = false;
       clearInterval(timer);
     };
-  }, [phase, pendingVoucherCode, preview, store]);
+  }, [phase, pendingVoucherCode, isolated, store]);
   useEffect(() => {
-    if (phase !== 'sponsor' || !data?.session?.impression) return;
+    if (phase !== 'sponsor' || (!isolated && !data?.session?.impression)) return;
+    if (isolated) setPreviewStart(Date.now());
     const tick = () => setNow(Date.now());
     tick();
     const timer = setInterval(tick, 125);
     return () => clearInterval(timer);
-  }, [phase, data?.session?.impression]);
+  }, [phase, isolated, data?.session?.impression]);
   useEffect(() => {
     if (
+      isolated ||
       phase !== 'sponsor' ||
       !data?.session?.consent ||
       data.session.impression ||
@@ -236,12 +324,15 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
     return () => {
       alive = false;
     };
-  }, [phase, data, send]);
+  }, [phase, data, send, isolated]);
   const campaign = data?.campaign;
   const seconds = campaign?.seconds ?? 0;
-  const expires = (data?.session?.impression ? Date.parse(data.session.impression) : 0) + seconds * 1000;
+  const started = isolated
+    ? previewStart
+    : data?.session?.impression && Date.parse(data.session.impression);
+  const expires = (started || 0) + seconds * 1000;
   const remaining = campaign
-    ? now && data?.session?.impression
+    ? now && started
       ? Math.max(0, Math.ceil((expires - now) / 1000))
       : seconds
     : 0;
@@ -266,7 +357,7 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
   async function submitConsent(event: FormEvent) {
     event.preventDefault();
     const normalized = phone.replace(/[\s-]/g, '').replace(/^(\+62|62|0)/, '');
-    if (!/^8\d{8,11}$/.test(normalized)) {
+    if (method === 'phone' && !/^8\d{8,11}$/.test(normalized)) {
       setError('Masukkan 9–12 digit yang dimulai dengan 8.');
       return;
     }
@@ -274,7 +365,18 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
       setError('Setujui syarat penggunaan dan kebijakan privasi.');
       return;
     }
-    const result = await update('consent', 'sponsor', { phone: normalized, terms, privacy, marketing });
+    if (isolated) {
+      setError('');
+      navigate(campaign ? 'sponsor' : 'connected');
+      return;
+    }
+    const result = await update('consent', 'sponsor', {
+      method,
+      phone: method === 'phone' ? normalized : undefined,
+      terms,
+      privacy,
+      marketing,
+    });
     if (result && !result.campaign) await update('connect', 'connected');
   }
   async function claim() {
@@ -321,14 +423,7 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
       setError(errorText(e));
     }
   }
-  const caption =
-    phase === 'welcome'
-      ? 'Akses WiFi'
-      : phase === 'consent'
-        ? 'Nomor & izin'
-        : phase === 'sponsor'
-          ? 'Konten sponsor'
-          : '';
+  const step = ['welcome', 'consent', 'sponsor'].indexOf(phase) + 1;
   const gameResult = data?.session?.result;
   const board = data?.session?.board;
   const quizGame = campaign?.game === 'quiz' || campaign?.game === 'guess';
@@ -344,33 +439,61 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
   const question = campaign?.questions[Math.max(0, visibleIndex)];
   const answerState = revealAnswer ? answers.at(-1) : undefined;
   const voucher = data?.voucher;
+  const format = banner ?? campaign?.bannerFormat ?? 'medium';
+  const fullSponsor = format === 'full' && Boolean(campaign);
+  const showStorefront = ['welcome', 'consent', 'connected', 'done'].includes(phase);
+  const immersive = phase === 'sponsor' && fullSponsor;
+  const storeLabel = data && (
+    <div className="portal-store">
+      <MapPin size={16} aria-hidden="true" />
+      {data.store.name}
+    </div>
+  );
   return (
-    <main className={'portal-page ' + (preview ? 'preview-portal' : '')} lang="id">
-      <div className="portal-shell">
-        <div className="brand-stripes" />
-        <header className="portal-header">
-          <Brand compact link={!preview} />
-          <span>Demo tidak resmi</span>
-        </header>
-        {data && (
-          <div className="portal-store">
-            <MapPin size={14} />
-            <strong>{data.store.name}</strong>
-            <span>{data.store.code}</span>
-          </div>
-        )}
-        {caption && !preview && (
-          <div className="portal-progress">
-            <div
-              style={{ width: phase === 'welcome' ? '33.33%' : phase === 'consent' ? '66.66%' : '100%' }}
+    <main className={'portal-page ' + (draft || preview ? 'preview-portal' : '')} lang="id">
+      <div className="portal-shell" data-phase={phase}>
+        <header className={'portal-header' + (showStorefront ? ' portal-storefront' : '')}>
+          {showStorefront && (
+            <img
+              className="portal-storefront-photo"
+              src="/creative/familymart-storefront-front-768.webp"
+              alt=""
+              width={768}
+              height={512}
+              fetchPriority="high"
             />
-            <span>
-              {phase === 'welcome' ? '1' : phase === 'consent' ? '2' : '3'} / 3 · {caption}
-            </span>
+          )}
+          <div className="portal-topline">
+            {phase === 'consent' ? (
+              <button
+                className="portal-return"
+                aria-label="Kembali"
+                disabled={pending}
+                onClick={() => {
+                  setError('');
+                  navigate('welcome');
+                }}
+              >
+                <ArrowLeft size={22} />
+              </button>
+            ) : (
+              <Brand compact light={showStorefront || immersive} link={!isolated} />
+            )}
+            <div className="portal-demo">
+              {isolated ? 'Pratinjau demo' : 'Demo tidak resmi'}
+              {step > 0 && (
+                <div className="portal-progress" role="img" aria-label={`Langkah ${step} dari 3`}>
+                  {[1, 2, 3].map((index) => (
+                    <span key={index} data-active={index <= step} />
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-        )}
+          {!showStorefront && !immersive && storeLabel}
+        </header>
         <section className="portal-body">
-          {error && <ErrorState message={error} />}
+          {error && phase !== 'consent' && <ErrorState message={error} />}
           {!data &&
             (!error ? (
               <div className="portal-loading">
@@ -389,30 +512,28 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
             ))}
           {data && phase === 'welcome' && (
             <>
-              <div className="portal-welcome">
-                <span className="portal-icon">
-                  <Wifi size={32} />
+              <div className="portal-intro">
+                <span className="portal-signal">
+                  <Wifi size={33} strokeWidth={2.35} />
                 </span>
-                <h1>{data.settings.welcome}</h1>
-                <p>
-                  Terhubung saat mampir di FamilyMart. Nikmati WiFi dan temukan promo di gerai demo ini.
-                </p>
+                <h1>
+                  {data.settings.welcome === 'WiFi gratis di FamilyMart' ? (
+                    <>
+                      WiFi gratis <span>di FamilyMart</span>
+                    </>
+                  ) : (
+                    data.settings.welcome
+                  )}
+                </h1>
+                {storeLabel}
               </div>
-              {campaign && (
-                <div>
-                  <span className="asset-label">SPONSOR ILUSTRATIF</span>
-                  <Creative campaign={campaign} sponsor={data.sponsor} />
-                </div>
+              {campaign && !fullSponsor && (
+                <Creative campaign={campaign} sponsor={data.sponsor} format={format} />
               )}
               <div className="portal-actions">
-                <Button
-                  size="lg"
-                  variant="green"
-                  disabled={Boolean(preview)}
-                  onClick={() => setPhase('consent')}
-                >
+                <Button size="lg" variant="green" onClick={() => navigate('consent')}>
                   {data.settings.cta}
-                  <ArrowRight size={18} />
+                  <ArrowRight size={20} />
                 </Button>
                 <span className="portal-legal">
                   <button onClick={() => setLegal('terms')}>Syarat penggunaan</button>
@@ -424,37 +545,79 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
           )}
           {data && phase === 'consent' && (
             <>
-              <button className="back-link" onClick={() => setPhase('welcome')}>
-                <ArrowLeft size={16} /> Kembali
-              </button>
-              <div className="portal-heading">
-                <h1>Nomor & persetujuan</h1>
-                <p>Isi nomor contoh untuk mencoba simulasi. Kami tidak mengirim SMS.</p>
+              <div className="portal-access-heading">
+                <h1>Masuk ke WiFi</h1>
+                {storeLabel}
               </div>
-              <form className="stack" onSubmit={submitConsent}>
-                <label className="field">
-                  <span>Nomor ponsel</span>
-                  <span className="phone-field">
-                    <strong>+62</strong>
-                    <input
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      inputMode="tel"
-                      autoComplete="off"
-                      placeholder="812 0000 0001"
-                      required
-                    />
-                  </span>
-                </label>
-                <button
-                  className="sample-number"
-                  type="button"
-                  onClick={() =>
-                    setPhone('812000' + String(Math.floor(Math.random() * 100000)).padStart(5, '0'))
-                  }
-                >
-                  Isi nomor contoh
-                </button>
+              {access.methods.length > 1 && (
+                <fieldset className="portal-access-options" disabled={pending}>
+                  <legend className="sr-only">Metode masuk</legend>
+                  {access.methods.map((value) => (
+                    <label key={value}>
+                      <input
+                        name="access-method"
+                        type="radio"
+                        value={value}
+                        checked={method === value}
+                        onChange={() => {
+                          setChosenMethod(value);
+                          setError('');
+                        }}
+                      />
+                      {methodLabels[value]}
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              <form className="portal-access-form" onSubmit={submitConsent} autoComplete="off">
+                {method === 'phone' && (
+                  <>
+                    <div className="portal-number-label">
+                      <label htmlFor="portal-phone">Nomor ponsel</label>
+                      <button
+                        className="sample-number"
+                        type="button"
+                        onClick={() =>
+                          setPhone('812000' + String(Math.floor(Math.random() * 100000)).padStart(5, '0'))
+                        }
+                      >
+                        Isi nomor contoh
+                      </button>
+                    </div>
+                    <span className="phone-field">
+                      <strong>+62</strong>
+                      <input
+                        id="portal-phone"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="off"
+                        placeholder="812 0000 0001"
+                        required
+                      />
+                    </span>
+                    <p className="portal-hint">Pakai nomor contoh untuk mencoba simulasi.</p>
+                  </>
+                )}
+                {method === 'email' && (
+                  <label className="field">
+                    <span>Alamat email</span>
+                    <input type="email" placeholder="nama@contoh.id" required />
+                  </label>
+                )}
+                {method === 'account' && <AccountFields />}
+                {method === 'direct' ? (
+                  <p className="portal-hint">
+                    Cukup setujui ketentuan untuk melanjutkan tanpa mengisi data diri.
+                  </p>
+                ) : (
+                  method !== 'phone' && (
+                    <p className="portal-hint">
+                      Gunakan data contoh. Isian hanya diperiksa di perangkat ini.
+                    </p>
+                  )
+                )}
                 <label className="check portal-check">
                   <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
                   <span>
@@ -487,28 +650,24 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
                   />{' '}
                   Saya ingin menerima promosi (opsional).
                 </label>
+                {error && <ErrorState message={error} />}
                 <Button size="lg" variant="green" type="submit" disabled={pending}>
                   {pending ? 'Memproses…' : 'Lanjutkan'}
-                  <ArrowRight size={18} />
                 </Button>
               </form>
             </>
           )}
           {data && phase === 'sponsor' && (
             <>
-              <div className="portal-heading">
+              <div className={fullSponsor ? 'portal-sponsor-heading' : 'portal-heading'}>
                 <h1>{campaign ? 'Konten sponsor' : 'Siap terhubung'}</h1>
-                <p>
-                  {campaign
-                    ? 'Lihat konten ini sebelum melanjutkan.'
-                    : 'Lanjutkan untuk menyelesaikan simulasi akses WiFi.'}
-                </p>
+                {!campaign && <p>Lanjutkan untuk menyelesaikan simulasi akses WiFi.</p>}
               </div>
               {campaign && (
                 <>
                   {campaign.video && !videoFailed ? (
                     <video
-                      className="portal-video"
+                      className={fullSponsor ? 'portal-video portal-video-full' : 'portal-video'}
                       src={campaign.video}
                       poster={campaign.banner || undefined}
                       controls
@@ -518,7 +677,7 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
                       preload="metadata"
                       onError={() => setVideoFailed(true)}
                       onPlay={() => {
-                        if (!firstVideo.current) {
+                        if (!isolated && !firstVideo.current) {
                           firstVideo.current = true;
                           void send('video').catch(() => {
                             firstVideo.current = false;
@@ -534,7 +693,11 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
                       />
                     </video>
                   ) : (
-                    <Creative campaign={campaign} sponsor={data.sponsor} />
+                    <Creative
+                      campaign={campaign}
+                      sponsor={data.sponsor}
+                      format={fullSponsor ? 'full' : 'medium'}
+                    />
                   )}
                   {videoFailed && (
                     <p className="portal-note">
@@ -543,62 +706,71 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
                   )}
                   <div className="sponsor-timer">
                     <div>
-                      <span>{data.sponsor?.name || 'Sponsor demo'}</span>
+                      <span>{remaining > 0 ? 'Lanjut dalam' : 'Tayangan sponsor'}</span>
                       <strong>{remaining > 0 ? remaining + ' detik' : 'Selesai'}</strong>
                     </div>
-                    <progress max={seconds} value={seconds - remaining} />
+                    <progress aria-label="Durasi sponsor" max={seconds} value={seconds - remaining} />
                   </div>
                 </>
               )}
               <Button
                 variant="green"
                 size="lg"
-                disabled={pending || remaining > 0 || Boolean(campaign && !data.session?.impression)}
-                onClick={() => update('connect', 'connected')}
+                disabled={pending || remaining > 0 || Boolean(campaign && !started)}
+                onClick={() => (isolated ? navigate('connected') : update('connect', 'connected'))}
               >
                 Lanjutkan
-                <ArrowRight size={18} />
               </Button>
             </>
           )}
           {data && phase === 'connected' && (
             <>
-              <div className="portal-welcome">
+              <div className="portal-intro">
                 <motion.span
-                  className="portal-icon"
+                  className="portal-signal"
                   initial={reduce ? false : { scale: 0.88 }}
                   animate={{ scale: 1 }}
                 >
                   <Check size={34} />
                 </motion.span>
                 <h1>Simulasi WiFi terhubung</h1>
-                <p>Akses demo siap. Kamu bisa lanjut menjelajah atau mencoba permainan sponsor.</p>
+                {storeLabel}
               </div>
-              <div className="portal-detail">
-                <Wifi size={21} />
-                <div>
-                  <strong>FamilyMart Free WiFi</strong>
-                  <span>{data.store.name} · Sesi demo</span>
-                </div>
-                <span className="connected-dot" />
-              </div>
-              <div className="portal-actions">
-                {campaign && (
-                  <Button size="lg" variant="green" onClick={() => setPhase('games')}>
-                    <Gift size={19} /> {campaign.cta}
-                    <ArrowRight size={18} />
-                  </Button>
-                )}
+              {campaign && <Creative campaign={campaign} sponsor={data.sponsor} format="small" />}
+              {isolated ? (
                 <Button
                   size="lg"
-                  variant="outline"
-                  disabled={pending}
-                  onClick={() => update('end', 'done')}
+                  variant="green"
+                  onClick={() => {
+                    setTerms(false);
+                    setPrivacy(false);
+                    setMarketing(false);
+                    setPhone('');
+                    setChosenMethod(undefined);
+                    setPreviewStart(0);
+                    navigate('welcome');
+                  }}
                 >
-                  Lanjut ke internet
-                  <ChevronRight size={18} />
+                  Ulangi pratinjau
                 </Button>
-              </div>
+              ) : (
+                <div className="portal-actions">
+                  {campaign && (
+                    <Button size="lg" variant="green" onClick={() => setPhase('games')}>
+                      <Gift size={19} /> {campaign.cta}
+                    </Button>
+                  )}
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    disabled={pending}
+                    onClick={() => update('end', 'done')}
+                  >
+                    Lanjut ke internet
+                    <ChevronRight size={18} />
+                  </Button>
+                </div>
+              )}
             </>
           )}
           {data && phase === 'games' && (
@@ -608,7 +780,7 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
               </button>
               <div className="portal-heading">
                 <h1>Main & menang</h1>
-                <p>Satu kesempatan per nomor demo untuk kampanye ini.</p>
+                <p>Satu kesempatan bermain untuk kampanye ini.</p>
               </div>
               {campaign && (
                 <div className="game-card">
@@ -617,8 +789,7 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
                   </span>
                   <h2>{gameNames[campaign.game]}</h2>
                   <p>
-                    {campaign.description ||
-                      'Selesaikan permainan untuk kesempatan mendapatkan voucher.'}
+                    {campaign.description || 'Selesaikan permainan untuk kesempatan mendapatkan voucher.'}
                   </p>
                   <Button
                     size="lg"
@@ -863,12 +1034,13 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
           )}
           {data && phase === 'done' && (
             <>
-              <div className="portal-welcome">
-                <span className="portal-icon">
+              <div className="portal-intro">
+                <span className="portal-signal">
                   <Globe size={31} />
                 </span>
                 <h1>Selamat menjelajah</h1>
-                <p>Simulasi portal selesai. Kamu bisa membuka halaman internet di bawah.</p>
+                {storeLabel}
+                <p>Simulasi akses WiFi selesai.</p>
               </div>
               <Button variant="green" size="lg" asChild>
                 <a href="https://www.google.com/" rel="noreferrer">
@@ -884,9 +1056,6 @@ export function Portal({ store, via, preview }: { store: string; via: string; pr
             </>
           )}
         </section>
-        <footer className="portal-footer">
-          <ShieldCheck size={15} /> Simulasi portal · Gerai dan sponsor ilustratif
-        </footer>
       </div>
       {legal && (
         <div className="legal-scrim" onClick={() => setLegal(null)}>

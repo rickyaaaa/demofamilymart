@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { gameNames, statuses } from './model';
+import { accessMethods, bannerFormats, gameNames, statuses } from './model';
 export const text = z.string().trim();
 export const word = text.min(1).max(180);
 export const long = text.max(4000);
@@ -41,6 +41,7 @@ export const campaignSchema = z
     status: z.enum(statuses),
     priority: num(0, 1000),
     banner: asset,
+    bannerFormat: z.enum(bannerFormats).optional(),
     video: asset,
     seconds: num(5, 15),
     game: z.enum(Object.keys(gameNames) as [keyof typeof gameNames, ...(keyof typeof gameNames)[]]),
@@ -116,4 +117,17 @@ export const storeSchema = z.object({
   status: z.enum(['Active', 'Offline']),
   gateway: word,
 });
-export const settingsSchema = z.object({ welcome: word, terms: long, privacy: long, cta: word });
+const accessSchema = z
+  .object({
+    methods: z.array(z.enum(accessMethods)).min(1).max(accessMethods.length),
+    defaultMethod: z.enum(accessMethods),
+  })
+  .refine(({ methods }) => new Set(methods).size === methods.length, 'Each method must be unique.')
+  .refine(({ methods, defaultMethod }) => methods.includes(defaultMethod), 'Enable the default method.');
+export const settingsSchema = z.object({
+  welcome: word,
+  terms: long,
+  privacy: long,
+  cta: word,
+  access: accessSchema.optional(),
+});

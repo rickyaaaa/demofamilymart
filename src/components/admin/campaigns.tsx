@@ -14,10 +14,11 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { Badge, Brand, Confirm, Empty, ErrorState, Field, Title } from '@/components/ui/shared';
+import { Badge, Confirm, Empty, ErrorState, Field, Title } from '@/components/ui/shared';
 import { Button } from '@/components/ui/button';
 import { errorText, request } from '@/lib/client';
-import { canEdit, gameNames, statuses, type Campaign, type Game } from '@/lib/model';
+import { bannerFormats, canEdit, gameNames, statuses, type Campaign, type Game } from '@/lib/model';
+import { MobilePreview } from './portal-preview';
 import { boardDefaults, type BoardSettings } from '@/lib/game-boards';
 import { blankCampaign } from '@/lib/seed';
 import type { Workspace } from '@/lib/overview';
@@ -43,7 +44,7 @@ export function Campaigns({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [preview, setPreview] = useState(false);
+  const [preview, setPreview] = useState(true);
   const [confirm, setConfirm] = useState<{
     id: string;
     operation: 'duplicate' | 'delete' | 'activate' | 'pause';
@@ -328,11 +329,8 @@ function CampaignDetail({
   const { value, loading } = useAnalytics({ store: '', days: 30, live: false });
   const row = value?.campaigns.find((c) => c.id === campaign.id);
   const sponsor = data.sponsors.find((s) => s.id === campaign.sponsor);
-  const store = data.stores.find(
-    (s) => s.status === 'Active' && (!campaign.stores.length || campaign.stores.includes(s.id)),
-  );
   return (
-    <div className="management-layout">
+    <div className={preview ? 'management-layout portal-management' : 'management-main'}>
       <div className="management-main">
         <section className="panel padded">
           <div className="panel-header flush">
@@ -347,6 +345,10 @@ function CampaignDetail({
             <div>
               <dt>Campaign type</dt>
               <dd>{campaign.type}</dd>
+            </div>
+            <div>
+              <dt>Banner format</dt>
+              <dd className="format-name">{campaign.bannerFormat ?? 'medium'}</dd>
             </div>
             <div>
               <dt>Schedule</dt>
@@ -390,40 +392,14 @@ function CampaignDetail({
           </div>
         </section>
       </div>
-      <aside>
-        {preview && store ? (
-          <div className="phone-preview">
-            <iframe
-              title="Campaign portal preview"
-              src={'/connect?store=' + store.code + '&preview=' + campaign.id}
-            />
-          </div>
-        ) : (
-          <CreativePreview campaign={campaign} sponsor={sponsor?.name ?? 'Sponsor preview'} />
-        )}
-      </aside>
-    </div>
-  );
-}
-function CreativePreview({ campaign, sponsor }: { campaign: Campaign; sponsor: string }) {
-  return (
-    <div className="panel padded creative-preview">
-      <h2>Portal preview</h2>
-      <div className="preview-device">
-        <div className="brand-stripes" />
-        <Brand compact link={false} />
-        <h3>
-          WiFi gratis,
-          <br />
-          pengalaman lebih seru
-        </h3>
-        {campaign.banner && <img src={campaign.banner} alt="Campaign creative" />}
-        <div>
-          <strong>{sponsor}</strong>
-          <p>{campaign.name || 'Campaign title'}</p>
-        </div>
-        <span>{campaign.cta}</span>
-      </div>
+      {preview && (
+        <MobilePreview
+          key={campaign.id}
+          data={data}
+          campaign={campaign}
+          initialScreen={campaign.bannerFormat === 'full' ? 'sponsor' : 'welcome'}
+        />
+      )}
     </div>
   );
 }
@@ -476,8 +452,33 @@ function Editor({
         description="Configure sponsor creative, eligible stores, participation, and rewards."
       />
       {error && <ErrorState message={error} />}
-      <div className="management-layout">
+      <div className="management-layout portal-management">
         <form className="management-main" onSubmit={submit}>
+          <fieldset className="panel padded format-options">
+            <legend>Banner format</legend>
+            <div>
+              {bannerFormats.map((format) => (
+                <label key={format}>
+                  <input
+                    type="radio"
+                    name="banner-format"
+                    value={format}
+                    checked={(campaign.bannerFormat ?? 'medium') === format}
+                    onChange={() => set('bannerFormat', format)}
+                  />
+                  <span aria-hidden="true" className={'format-sample format-' + format} />
+                  <span className="format-name">{format}</span>
+                </label>
+              ))}
+            </div>
+            <p>
+              {campaign.bannerFormat === 'full'
+                ? 'Full takes over the sponsor screen after sign-in.'
+                : campaign.bannerFormat === 'small'
+                  ? 'Small adds a compact sponsor strip above the connect button.'
+                  : 'Medium shows a product card on the welcome screen.'}
+            </p>
+          </fieldset>
           <section className="panel padded">
             <h2>Campaign identity</h2>
             <div className="form-grid">
@@ -599,7 +600,7 @@ function Editor({
           <section className="panel padded">
             <h2>Sponsored creative</h2>
             <div className="form-grid">
-              <Field label="Welcome banner URL">
+              <Field label="Banner image URL">
                 <input
                   value={campaign.banner}
                   onChange={(e) => set('banner', e.target.value)}
@@ -1016,12 +1017,12 @@ function Editor({
             </Button>
           </div>
         </form>
-        <aside>
-          <CreativePreview
-            campaign={campaign}
-            sponsor={data.sponsors.find((s) => s.id === campaign.sponsor)?.name ?? 'Sponsor preview'}
-          />
-        </aside>
+        <MobilePreview
+          key={campaign.bannerFormat ?? 'medium'}
+          data={data}
+          campaign={campaign}
+          initialScreen={campaign.bannerFormat === 'full' ? 'sponsor' : 'welcome'}
+        />
       </div>
       <Confirm
         open={publishing}

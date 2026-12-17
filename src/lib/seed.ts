@@ -1,4 +1,4 @@
-import { dateKey, type Campaign, type State } from './model.ts';
+import { dateKey, defaultAccess, type Campaign, type State } from './model.ts';
 import { boardDefaults } from './game-boards.ts';
 
 const places = [
@@ -29,6 +29,7 @@ export function blankCampaign(): Campaign {
     status: 'Draft',
     priority: 10,
     banner: '/creative/kopi-loka.png',
+    bannerFormat: 'medium',
     video: '',
     seconds: 7,
     game: 'spin',
@@ -282,7 +283,8 @@ export function makeSeed(): State {
       },
     ],
     settings: {
-      welcome: 'WiFi gratis, pengalaman lebih seru',
+      access: structuredClone(defaultAccess),
+      welcome: 'WiFi gratis di FamilyMart',
       terms:
         'Gunakan akses demo ini secara wajar. Voucher dan gerai di platform ini bersifat ilustratif.',
       privacy:

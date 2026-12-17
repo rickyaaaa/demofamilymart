@@ -47,6 +47,125 @@ test('server authorization, password validation, and viewer role', async ({ page
   expect((await page.request.post('/api/demo-reset', { data: { confirm: true } })).status()).toBe(403);
 });
 
+test('portal drafts stay isolated and saved banner and access choices reach QR visitors', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  expect((await page.request.post('/api/login', { data: admin })).ok()).toBeTruthy();
+  const { settings, campaigns } = await (await page.request.get('/api/workspace')).json();
+  const campaign = campaigns.find((item: { id: string }) => item.id === 'kampanye-kopi');
+  const frame = page.frameLocator('iframe[title="Live mobile portal preview"]');
+  const previewPosts: string[] = [];
+  page.on('request', (req) => {
+    if (req.url().endsWith('/api/journey')) previewPosts.push(req.url());
+  });
+  try {
+    await page.goto('/dashboard/campaigns/kampanye-kopi');
+    await page.getByRole('button', { name: 'Edit campaign' }).click();
+    for (const format of ['small', 'medium', 'full']) {
+      await page.locator('input[name=banner-format][value=' + format + ']').check();
+      await expect(frame.locator('.portal-creative--' + format)).toBeVisible();
+    }
+    const portal = '/api/portal?store=FM-DEMO-001';
+    expect((await (await page.request.get(portal)).json()).campaign.bannerFormat).toBe('medium');
+    await page.getByRole('button', { name: 'Publish campaign' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(page.getByText('Campaign saved.', { exact: true })).toBeVisible();
+    await page.goto('/dashboard/settings');
+    await page.getByLabel('Enable Direct access').check();
+    await page.getByLabel('Default Direct access').check();
+    await expect(frame.getByText(/Cukup setujui/)).toBeVisible();
+    for (const name of ['Phone number', 'Email', 'WiFi account']) {
+      await page.getByLabel('Enable ' + name).uncheck();
+    }
+    await expect(page.getByLabel('Enable Direct access')).toBeDisabled();
+    await expect(frame.getByRole('radio')).toHaveCount(0);
+    await frame.getByRole('checkbox').nth(0).check();
+    await frame.getByRole('checkbox').nth(1).check();
+    await frame.getByText('Lanjutkan', { exact: true }).click();
+    await expect(frame.locator('.portal-creative--full')).toBeVisible();
+    expect(previewPosts).toEqual([]);
+    const save = async () => {
+      await page.getByRole('button', { name: 'Save portal settings' }).click();
+      await expect(page.getByText('Portal settings saved.')).toBeVisible();
+    };
+    await save();
+    await page.reload();
+    await expect(page.getByLabel('Default Direct access')).toBeChecked();
+    const invalid = await page.request.post('/api/settings', {
+      data: { ...settings, access: { methods: ['email'], defaultMethod: 'phone' } },
+    });
+    expect(invalid.status()).toBe(400);
+    const store = 'FM-DEMO-001';
+    await page.request.post('/api/journey', { data: { store, step: 'open', via: 'QR code' } });
+    const blocked = await page.request.post('/api/journey', {
+      data: {
+        store,
+        step: 'consent',
+        method: 'phone',
+        phone: '81200000009',
+        terms: true,
+        privacy: true,
+        marketing: false,
+      },
+    });
+    expect(blocked.status()).toBe(409);
+    for (const name of ['Phone number', 'Email', 'WiFi account'])
+      await page.getByLabel('Enable ' + name).check();
+    await save();
+    await Promise.all(
+      ['email', 'account', 'direct'].map(async (method) => {
+        const phone = await browser.newPage({
+          viewport: { width: 320, height: 740 },
+          isMobile: true,
+          hasTouch: true,
+        });
+        try {
+          await phone.goto(baseURL + '/connect?store=' + store + '&via=qr&banner=small&form=demo');
+          await phone.getByText('Hubungkan sekarang').click();
+          await expect(phone.getByRole('radio', { name: 'Langsung' })).toBeChecked();
+          if (method === 'email') {
+            await phone.getByText('Email', { exact: true }).click();
+            await phone.getByLabel('Alamat email').fill('demo@example.org');
+          } else if (method === 'account') {
+            await phone.getByText('Akun WiFi', { exact: true }).click();
+            await phone.getByLabel('Username WiFi').fill('demo-user');
+            await phone.getByLabel('Password WiFi', { exact: true }).fill('demo-pass');
+          }
+          expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+            320,
+          );
+          await phone.getByRole('checkbox').nth(0).check();
+          await phone.getByRole('checkbox').nth(1).check();
+          const consent = phone.waitForRequest(
+            (req) => req.url().endsWith('/api/journey') && req.postDataJSON().step === 'consent',
+          );
+          const next = phone.getByRole('button', { name: 'Lanjutkan' });
+          await next.click();
+          expect((await consent).postDataJSON()).toEqual({
+            store,
+            method,
+            step: 'consent',
+            terms: true,
+            privacy: true,
+            marketing: false,
+          });
+          await expect(phone.locator('.portal-creative--full')).toBeVisible();
+          await expect(next).toBeEnabled({ timeout: 15000 });
+          await next.click();
+          await expect(phone.getByRole('heading', { name: 'Simulasi WiFi terhubung' })).toBeVisible();
+        } finally {
+          await phone.close();
+        }
+      }),
+    );
+  } finally {
+    await page.request.post('/api/settings', { data: settings });
+    await page.request.post('/api/campaign', { data: campaign });
+  }
+});
+
 test('published campaign, mobile consent and timer, spin, duplicate reward prevention, cashier and shared activity', async ({
   page,
   browser,

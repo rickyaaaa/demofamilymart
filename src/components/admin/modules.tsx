@@ -26,6 +26,9 @@ import { Badge, Confirm, Empty, ErrorState, Field, Loading, Qr, Title } from '@/
 import { Button } from '@/components/ui/button';
 import { request, errorText } from '@/lib/client';
 import {
+  accessMethods,
+  defaultAccess,
+  type AccessMethod,
   canEdit,
   campaignFor,
   gameNames,
@@ -41,6 +44,7 @@ import { useAdmin } from './shell';
 import { useAnalytics, useWorkspace } from './live';
 import { Feed, format } from './analytics';
 import { Campaigns } from './campaigns';
+import { MobilePreview } from './portal-preview';
 import { MiniGamePreview } from '@/components/customer/mini-games';
 
 type ModuleProps = { data: Workspace; refresh: () => Promise<Workspace | null> };
@@ -1066,7 +1070,6 @@ function Presentation({ data, refresh }: ModuleProps) {
   const [frame, setFrame] = useState(0);
   const store = data.stores.find((s) => s.id === storeId);
   const { value, connection, loading } = useAnalytics({ store: storeId, days: 7, live: true });
-  const portal = store ? '/connect?store=' + store.code : '';
   const active = campaignId ? data.campaigns.find((c) => c.id === campaignId) : undefined;
   async function activate() {
     if (!active) return;
@@ -1171,13 +1174,13 @@ function Presentation({ data, refresh }: ModuleProps) {
       )}
       <div className="presentation-grid">
         {store && (
-          <div className="phone-preview">
-            <iframe
-              key={frame}
-              title="Live mobile portal preview"
-              src={portal + '&preview=' + encodeURIComponent(campaignId || 'auto')}
-            />
-          </div>
+          <MobilePreview
+            key={[frame, store.id, campaignId].join(':')}
+            data={data}
+            store={store}
+            campaign={active}
+            initialScreen={active?.bannerFormat === 'full' ? 'sponsor' : 'welcome'}
+          />
         )}
         <div className="management-main">
           {store && <StoreQr store={store} />}
@@ -1201,6 +1204,13 @@ function Presentation({ data, refresh }: ModuleProps) {
     </>
   );
 }
+const methodNames: Record<AccessMethod, string> = {
+  phone: 'Phone number',
+  email: 'Email',
+  account: 'WiFi account',
+  direct: 'Direct access',
+};
+
 function Preferences({ data, refresh }: ModuleProps) {
   const { user, hosted } = useAdmin();
   const [setting, setSetting] = useState<Settings>(data.settings);
@@ -1208,6 +1218,15 @@ function Preferences({ data, refresh }: ModuleProps) {
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
   const editable = user.role === 'Admin';
+  const access = setting.access ?? defaultAccess;
+  function toggleMethod(method: AccessMethod, enabled: boolean) {
+    const methods = accessMethods.filter((key) =>
+      key === method ? enabled : access.methods.includes(key),
+    );
+    if (!methods.length) return;
+    const defaultMethod = methods.includes(access.defaultMethod) ? access.defaultMethod : methods[0];
+    setSetting({ ...setting, access: { methods, defaultMethod } });
+  }
   async function save(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -1224,53 +1243,111 @@ function Preferences({ data, refresh }: ModuleProps) {
   }
   return (
     <>
-      <Title
-        title="Settings"
-        description="Manage portal copy and review prototype integration status."
-      />
+      <Title title="Settings" description="Choose how visitors sign in across all stores.">
+        {editable && (
+          <Button form="portal-settings" type="submit" disabled={busy}>
+            {busy ? 'Saving…' : 'Save portal settings'}
+          </Button>
+        )}
+      </Title>
       {error && <ErrorState message={error} />}{' '}
       {msg && (
         <div className="notice notice-success" role="status">
           {msg}
         </div>
       )}
-      <div className="management-layout">
+      <div className="management-layout portal-management">
         <div className="management-main">
-          <form className="panel padded stack" onSubmit={save}>
-            <h2>Customer portal</h2>
-            <Field label="Welcome headline">
-              <input
-                value={setting.welcome}
-                onChange={(e) => setSetting({ ...setting, welcome: e.target.value })}
-                disabled={!editable}
-                required
-              />
-            </Field>
-            <Field label="Connect button">
-              <input
-                value={setting.cta}
-                onChange={(e) => setSetting({ ...setting, cta: e.target.value })}
-                disabled={!editable}
-                required
-              />
-            </Field>
-            <Field label="Terms of service">
-              <textarea
-                rows={4}
-                value={setting.terms}
-                onChange={(e) => setSetting({ ...setting, terms: e.target.value })}
-                disabled={!editable}
-              />
-            </Field>
-            <Field label="Privacy notice">
-              <textarea
-                rows={4}
-                value={setting.privacy}
-                onChange={(e) => setSetting({ ...setting, privacy: e.target.value })}
-                disabled={!editable}
-              />
-            </Field>
-            {editable && <Button disabled={busy}>{busy ? 'Saving…' : 'Save portal settings'}</Button>}
+          <form
+            className="management-main"
+            id="portal-settings"
+            onSubmit={save}
+            onChange={() => {
+              setMsg('');
+              setError('');
+            }}
+          >
+            <section className="panel padded">
+              <h2>Customer portal</h2>
+              <p>Enable at least one sign-in method. Visitors see the default first.</p>
+              <fieldset className="access-settings" disabled={!editable || busy}>
+                <legend className="sr-only">Sign-in methods</legend>
+                <div className="access-row" aria-hidden="true">
+                  <span>Method</span>
+                  <span>Enabled</span>
+                  <span>Default</span>
+                </div>
+                {accessMethods.map((method) => {
+                  const enabled = access.methods.includes(method);
+                  const name = methodNames[method];
+                  return (
+                    <div className="access-row" key={method}>
+                      <label htmlFor={'enable-' + method}>{name}</label>
+                      <label>
+                        <input
+                          id={'enable-' + method}
+                          aria-label={'Enable ' + name}
+                          type="checkbox"
+                          checked={enabled}
+                          disabled={enabled && access.methods.length === 1}
+                          onChange={(event) => toggleMethod(method, event.target.checked)}
+                        />
+                      </label>
+                      <label>
+                        <input
+                          type="radio"
+                          name="default-method"
+                          aria-label={'Default ' + name}
+                          checked={access.defaultMethod === method}
+                          disabled={!enabled}
+                          onChange={() =>
+                            setSetting({ ...setting, access: { ...access, defaultMethod: method } })
+                          }
+                        />
+                      </label>
+                    </div>
+                  );
+                })}
+              </fieldset>
+              <p>
+                Direct access skips contact details. Visitors still accept the terms and privacy notice.
+              </p>
+            </section>
+            <section className="panel padded stack">
+              <h2>Portal text</h2>
+              <Field label="Welcome headline">
+                <input
+                  value={setting.welcome}
+                  onChange={(e) => setSetting({ ...setting, welcome: e.target.value })}
+                  disabled={!editable}
+                  required
+                />
+              </Field>
+              <Field label="Connect button">
+                <input
+                  value={setting.cta}
+                  onChange={(e) => setSetting({ ...setting, cta: e.target.value })}
+                  disabled={!editable}
+                  required
+                />
+              </Field>
+              <Field label="Terms of service">
+                <textarea
+                  rows={4}
+                  value={setting.terms}
+                  onChange={(e) => setSetting({ ...setting, terms: e.target.value })}
+                  disabled={!editable}
+                />
+              </Field>
+              <Field label="Privacy notice">
+                <textarea
+                  rows={4}
+                  value={setting.privacy}
+                  onChange={(e) => setSetting({ ...setting, privacy: e.target.value })}
+                  disabled={!editable}
+                />
+              </Field>
+            </section>
           </form>
           {editable && (
             <section className="panel padded">
@@ -1301,28 +1378,29 @@ function Preferences({ data, refresh }: ModuleProps) {
               )}
             </section>
           )}
+          <section className="panel padded integration-list">
+            <h2>Integrations</h2>
+            <p>
+              {hosted
+                ? 'MySQL workspace with server-managed staff access and live analytics.'
+                : 'Shared local demo adapter.'}
+            </p>
+            {[
+              'Captive portal gateway',
+              'WiFi / RADIUS authorization',
+              'Telkom SSO',
+              'SMS OTP',
+              'FamilyMart POS',
+              'Sponsor verification',
+            ].map((name, index) => (
+              <div key={name}>
+                <strong>{name}</strong>
+                <Badge tone="neutral">{index < 2 || index === 3 ? 'Simulated' : 'Not connected'}</Badge>
+              </div>
+            ))}
+          </section>
         </div>
-        <section className="panel padded integration-list">
-          <h2>Integrations</h2>
-          <p>
-            {hosted
-              ? 'MySQL workspace with server-managed staff access and live analytics.'
-              : 'Shared local demo adapter.'}
-          </p>
-          {[
-            'Captive portal gateway',
-            'WiFi / RADIUS authorization',
-            'Telkom SSO',
-            'SMS OTP',
-            'FamilyMart POS',
-            'Sponsor verification',
-          ].map((name, index) => (
-            <div key={name}>
-              <strong>{name}</strong>
-              <Badge tone="neutral">{index < 2 || index === 3 ? 'Simulated' : 'Not connected'}</Badge>
-            </div>
-          ))}
-        </section>
+        <MobilePreview data={data} settings={setting} initialScreen="consent" />
       </div>
     </>
   );

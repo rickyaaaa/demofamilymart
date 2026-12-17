@@ -54,6 +54,15 @@ export type Question = {
   image: string;
 };
 export type Prize = { label: string; value: number; weight: number };
+export const bannerFormats = ['small', 'medium', 'full'] as const;
+export type BannerFormat = (typeof bannerFormats)[number];
+export const accessMethods = ['phone', 'email', 'account', 'direct'] as const;
+export type AccessMethod = (typeof accessMethods)[number];
+export type PortalAccess = { methods: AccessMethod[]; defaultMethod: AccessMethod };
+export const defaultAccess: PortalAccess = {
+  methods: ['phone', 'email', 'account'],
+  defaultMethod: 'phone',
+};
 export type Campaign = {
   id: string;
   name: string;
@@ -66,6 +75,7 @@ export type Campaign = {
   status: (typeof statuses)[number];
   priority: number;
   banner: string;
+  bannerFormat?: BannerFormat;
   video: string;
   seconds: number;
   game: Game;
@@ -110,6 +120,7 @@ export type Session = {
   sponsor: string;
   opened: string;
   consent?: string;
+  method?: AccessMethod;
   marketing?: boolean;
   visitor?: string;
   impression?: string;
@@ -170,7 +181,13 @@ export type History = {
   voucher: number;
   direct: number;
 };
-export type Settings = { welcome: string; terms: string; privacy: string; cta: string };
+export type Settings = {
+  welcome: string;
+  terms: string;
+  privacy: string;
+  cta: string;
+  access?: PortalAccess;
+};
 export type State = {
   stores: Store[];
   sponsors: Sponsor[];
