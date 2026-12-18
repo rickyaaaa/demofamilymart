@@ -56,13 +56,62 @@ export type Question = {
 export type Prize = { label: string; value: number; weight: number };
 export const bannerFormats = ['small', 'medium', 'full'] as const;
 export type BannerFormat = (typeof bannerFormats)[number];
-export const accessMethods = ['phone', 'email', 'account', 'direct'] as const;
+export const accessMethods = [
+  'phone',
+  'email',
+  'account',
+  'password',
+  'survey',
+  'profile',
+  'direct',
+] as const;
 export type AccessMethod = (typeof accessMethods)[number];
-export type PortalAccess = { methods: AccessMethod[]; defaultMethod: AccessMethod };
+export const profileFields = ['name', 'phone', 'email', 'birthdate', 'gender', 'city'] as const;
+export type ProfileField = (typeof profileFields)[number];
+export const genders = ['Perempuan', 'Laki-laki', 'Tidak ingin menyebutkan'] as const;
+export type SurveyQuestion = { prompt: string; options: string[] };
+export type ProfileSettings = { fields: ProfileField[]; otp: boolean };
+export type PortalAccess = {
+  methods: AccessMethod[];
+  defaultMethod: AccessMethod;
+  // Shared venue password. Only the server reads it; the public portal view strips it.
+  password?: string;
+  survey?: SurveyQuestion[];
+  profile?: ProfileSettings;
+};
+export const defaultSurvey: SurveyQuestion[] = [
+  {
+    prompt: 'Seberapa sering Anda belanja di FamilyMart?',
+    options: ['Hampir setiap hari', 'Beberapa kali seminggu', 'Sesekali'],
+  },
+  {
+    prompt: 'Apa yang paling sering Anda beli?',
+    options: ['Minuman', 'Makanan siap saji', 'Camilan', 'Kebutuhan harian'],
+  },
+];
+export const defaultProfile: ProfileSettings = { fields: ['name', 'phone', 'gender'], otp: true };
 export const defaultAccess: PortalAccess = {
   methods: ['phone', 'email', 'account'],
   defaultMethod: 'phone',
 };
+export function publicAccess(access: PortalAccess = defaultAccess) {
+  const { password, ...rest } = access;
+  return { ...rest, password: undefined, hasPassword: Boolean(password) };
+}
+export function ageBand(birthdate: string, now = Date.now()) {
+  const born = new Date(birthdate + 'T00:00:00Z');
+  const today = new Date(now);
+  let age = today.getUTCFullYear() - born.getUTCFullYear();
+  const beforeBirthday =
+    today.getUTCMonth() < born.getUTCMonth() ||
+    (today.getUTCMonth() === born.getUTCMonth() && today.getUTCDate() < born.getUTCDate());
+  if (beforeBirthday) age -= 1;
+  if (age < 18) return 'Under 18';
+  if (age < 25) return '18-24';
+  if (age < 35) return '25-34';
+  if (age < 45) return '35-44';
+  return '45+';
+}
 export type Campaign = {
   id: string;
   name: string;
@@ -122,6 +171,10 @@ export type Session = {
   consent?: string;
   method?: AccessMethod;
   marketing?: boolean;
+  survey?: { question: string; answer: string }[];
+  // Only coarse segments are kept; names, emails and numbers are never stored.
+  profile?: { gender?: string; age?: string; city?: string };
+  otp?: { code: string; phone: string; hint: string; expires: string; attempts: number };
   visitor?: string;
   impression?: string;
   completed?: string;

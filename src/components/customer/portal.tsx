@@ -26,7 +26,9 @@ import { Button } from '@/components/ui/button';
 import { errorText, request } from '@/lib/client';
 import {
   defaultAccess,
+  defaultProfile,
   gameNames,
+  genders,
   rupiah,
   type AccessMethod,
   type BannerFormat,
@@ -124,8 +126,74 @@ const methodLabels: Record<AccessMethod, string> = {
   phone: 'No. HP',
   email: 'Email',
   account: 'Akun WiFi',
+  password: 'Password',
+  survey: 'Survei',
+  profile: 'Profil',
   direct: 'Langsung',
 };
+const emptyProfile = { name: '', email: '', birthdate: '', gender: '', city: '' };
+const normalizePhone = (value: string) => value.replace(/[\s-]/g, '').replace(/^(\+62|62|0)/, '');
+
+function PasswordInput({
+  id,
+  value,
+  onChange,
+  placeholder,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+}) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="portal-password-field">
+      <input
+        id={id}
+        type={visible ? 'text' : 'password'}
+        autoComplete="off"
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        required
+      />
+      <button
+        type="button"
+        aria-label={visible ? 'Sembunyikan password' : 'Lihat password'}
+        onClick={() => setVisible(!visible)}
+      >
+        {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+      </button>
+    </div>
+  );
+}
+function ChoiceGroup({
+  legend,
+  name,
+  options,
+  value,
+  onChange,
+}: {
+  legend: string;
+  name: string;
+  options: readonly string[];
+  value: number | undefined;
+  onChange: (index: number) => void;
+}) {
+  return (
+    <fieldset className="portal-choice">
+      <legend>{legend}</legend>
+      <div>
+        {options.map((option, index) => (
+          <label key={option + index}>
+            <input type="radio" name={name} checked={value === index} onChange={() => onChange(index)} />
+            {option}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 function AccountFields() {
   const [visible, setVisible] = useState(false);
@@ -228,6 +296,11 @@ export function Portal({
   const [privacy, setPrivacy] = useState(false);
   const [marketing, setMarketing] = useState(false);
   const [phone, setPhone] = useState('');
+  const [venuePassword, setVenuePassword] = useState('');
+  const [surveyAnswers, setSurveyAnswers] = useState<number[]>([]);
+  const [profile, setProfile] = useState(emptyProfile);
+  const [otpCode, setOtpCode] = useState('');
+  const [previewOtp, setPreviewOtp] = useState<{ sentTo: string; demoCode: string } | null>(null);
   const [legal, setLegal] = useState<'terms' | 'privacy' | null>(null);
   const [now, setNow] = useState(0);
   const [rotate, setRotate] = useState(0);
@@ -354,11 +427,53 @@ export function Portal({
       setPending(false);
     }
   };
+  const survey = access.survey ?? [];
+  const profileSettings = access.profile ?? defaultProfile;
+  const asks = (field: string) => profileSettings.fields.includes(field as never);
+  const needsOtp = method === 'profile' && profileSettings.otp && asks('phone');
+  const otpInfo = isolated ? previewOtp : data?.session?.otp;
+  async function requestOtp() {
+    const normalized = normalizePhone(phone);
+    if (!/^8\d{8,11}$/.test(normalized)) {
+      setError('Masukkan 9–12 digit yang dimulai dengan 8.');
+      return;
+    }
+    setError('');
+    if (isolated) {
+      setPreviewOtp({
+        sentTo: '+62 ••• ' + normalized.slice(-4),
+        demoCode: String(100000 + Math.floor(Math.random() * 900000)),
+      });
+      return;
+    }
+    await update('otp', undefined, { phone: normalized });
+  }
+  function accessProblem(normalized: string) {
+    const usesPhone = method === 'phone' || (method === 'profile' && asks('phone'));
+    if (usesPhone && !/^8\d{8,11}$/.test(normalized))
+      return 'Masukkan 9–12 digit yang dimulai dengan 8.';
+    if (method === 'password' && !venuePassword.trim()) return 'Masukkan password WiFi.';
+    if (method === 'survey' && survey.some((_, index) => surveyAnswers[index] === undefined))
+      return 'Jawab semua pertanyaan survei.';
+    if (method === 'profile') {
+      if (asks('name') && !profile.name.trim()) return 'Isi nama Anda.';
+      if (asks('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email.trim()))
+        return 'Alamat email tidak valid.';
+      if (asks('birthdate') && !profile.birthdate) return 'Isi tanggal lahir.';
+      if (asks('gender') && !profile.gender) return 'Pilih jenis kelamin.';
+      if (asks('city') && !profile.city.trim()) return 'Isi kota Anda.';
+      if (needsOtp && !otpInfo) return 'Kirim kode verifikasi ke nomor Anda.';
+      if (needsOtp && !/^\d{6}$/.test(otpCode)) return 'Masukkan 6 digit kode verifikasi.';
+      if (needsOtp && isolated && otpCode !== previewOtp?.demoCode) return 'Kode verifikasi salah.';
+    }
+    return '';
+  }
   async function submitConsent(event: FormEvent) {
     event.preventDefault();
-    const normalized = phone.replace(/[\s-]/g, '').replace(/^(\+62|62|0)/, '');
-    if (method === 'phone' && !/^8\d{8,11}$/.test(normalized)) {
-      setError('Masukkan 9–12 digit yang dimulai dengan 8.');
+    const normalized = normalizePhone(phone);
+    const problem = accessProblem(normalized);
+    if (problem) {
+      setError(problem);
       return;
     }
     if (!terms || !privacy) {
@@ -370,9 +485,18 @@ export function Portal({
       navigate(campaign ? 'sponsor' : 'connected');
       return;
     }
+    const profileValues = Object.fromEntries(
+      Object.entries(profile)
+        .filter(([field]) => asks(field))
+        .map(([field, value]) => [field, value.trim()]),
+    );
     const result = await update('consent', 'sponsor', {
       method,
-      phone: method === 'phone' ? normalized : undefined,
+      phone: method === 'phone' || (method === 'profile' && asks('phone')) ? normalized : undefined,
+      password: method === 'password' ? venuePassword : undefined,
+      survey: method === 'survey' ? surveyAnswers : undefined,
+      profile: method === 'profile' ? profileValues : undefined,
+      otp: needsOtp ? otpCode : undefined,
       terms,
       privacy,
       marketing,
@@ -423,6 +547,36 @@ export function Portal({
       setError(errorText(e));
     }
   }
+  const phoneInput = (
+    <>
+      <div className="portal-number-label">
+        <label htmlFor="portal-phone">Nomor ponsel</label>
+        <button
+          className="sample-number"
+          type="button"
+          onClick={() =>
+            setPhone('812000' + String(Math.floor(Math.random() * 100000)).padStart(5, '0'))
+          }
+        >
+          Isi nomor contoh
+        </button>
+      </div>
+      <span className="phone-field">
+        <strong>+62</strong>
+        <input
+          id="portal-phone"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          type="tel"
+          inputMode="tel"
+          autoComplete="off"
+          placeholder="812 0000 0001"
+          required
+        />
+      </span>
+      <p className="portal-hint">Pakai nomor contoh untuk mencoba simulasi.</p>
+    </>
+  );
   const step = ['welcome', 'consent', 'sponsor'].indexOf(phase) + 1;
   const gameResult = data?.session?.result;
   const board = data?.session?.board;
@@ -570,36 +724,7 @@ export function Portal({
                 </fieldset>
               )}
               <form className="portal-access-form" onSubmit={submitConsent} autoComplete="off">
-                {method === 'phone' && (
-                  <>
-                    <div className="portal-number-label">
-                      <label htmlFor="portal-phone">Nomor ponsel</label>
-                      <button
-                        className="sample-number"
-                        type="button"
-                        onClick={() =>
-                          setPhone('812000' + String(Math.floor(Math.random() * 100000)).padStart(5, '0'))
-                        }
-                      >
-                        Isi nomor contoh
-                      </button>
-                    </div>
-                    <span className="phone-field">
-                      <strong>+62</strong>
-                      <input
-                        id="portal-phone"
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        type="tel"
-                        inputMode="tel"
-                        autoComplete="off"
-                        placeholder="812 0000 0001"
-                        required
-                      />
-                    </span>
-                    <p className="portal-hint">Pakai nomor contoh untuk mencoba simulasi.</p>
-                  </>
-                )}
+                {method === 'phone' && phoneInput}
                 {method === 'email' && (
                   <label className="field">
                     <span>Alamat email</span>
@@ -607,9 +732,134 @@ export function Portal({
                   </label>
                 )}
                 {method === 'account' && <AccountFields />}
+                {method === 'password' && (
+                  <div className="field">
+                    <label htmlFor="portal-venue-password">Password WiFi</label>
+                    <PasswordInput
+                      id="portal-venue-password"
+                      value={venuePassword}
+                      onChange={setVenuePassword}
+                      placeholder="Password gerai"
+                    />
+                  </div>
+                )}
+                {method === 'survey' &&
+                  survey.map((question, index) => (
+                    <ChoiceGroup
+                      key={question.prompt + index}
+                      legend={question.prompt}
+                      name={'survey-' + index}
+                      options={question.options}
+                      value={surveyAnswers[index]}
+                      onChange={(answer) => {
+                        const next = [...surveyAnswers];
+                        next[index] = answer;
+                        setSurveyAnswers(next);
+                      }}
+                    />
+                  ))}
+                {method === 'profile' && (
+                  <>
+                    {asks('name') && (
+                      <label className="field">
+                        <span>Nama</span>
+                        <input
+                          value={profile.name}
+                          onChange={(e) => setProfile({ ...profile, name: e.target.value })}
+                          placeholder="Nama contoh"
+                          autoComplete="off"
+                          required
+                        />
+                      </label>
+                    )}
+                    {asks('phone') && phoneInput}
+                    {needsOtp && (
+                      <div className="portal-otp">
+                        <Button type="button" variant="outline" onClick={requestOtp} disabled={pending}>
+                          {otpInfo ? 'Kirim ulang kode' : 'Kirim kode SMS'}
+                        </Button>
+                        {otpInfo && (
+                          <>
+                            <p className="portal-sms" role="status">
+                              SMS simulasi ke {otpInfo.sentTo}. Kode Anda{' '}
+                              <strong>{otpInfo.demoCode}</strong>
+                            </p>
+                            <label className="field">
+                              <span>Kode verifikasi</span>
+                              <input
+                                value={otpCode}
+                                onChange={(e) =>
+                                  setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                                }
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
+                                placeholder="6 digit"
+                                required
+                              />
+                            </label>
+                          </>
+                        )}
+                      </div>
+                    )}
+                    {asks('email') && (
+                      <label className="field">
+                        <span>Alamat email</span>
+                        <input
+                          type="email"
+                          value={profile.email}
+                          onChange={(e) => setProfile({ ...profile, email: e.target.value })}
+                          placeholder="nama@contoh.id"
+                          required
+                        />
+                      </label>
+                    )}
+                    {asks('birthdate') && (
+                      <label className="field">
+                        <span>Tanggal lahir</span>
+                        <input
+                          type="date"
+                          value={profile.birthdate}
+                          max={new Date().toISOString().slice(0, 10)}
+                          onChange={(e) => setProfile({ ...profile, birthdate: e.target.value })}
+                          required
+                        />
+                      </label>
+                    )}
+                    {asks('gender') && (
+                      <ChoiceGroup
+                        legend="Jenis kelamin"
+                        name="profile-gender"
+                        options={genders}
+                        value={genders.findIndex((gender) => gender === profile.gender)}
+                        onChange={(index) => setProfile({ ...profile, gender: genders[index] })}
+                      />
+                    )}
+                    {asks('city') && (
+                      <label className="field">
+                        <span>Kota</span>
+                        <input
+                          value={profile.city}
+                          onChange={(e) => setProfile({ ...profile, city: e.target.value })}
+                          placeholder="Contoh: Jakarta"
+                          autoComplete="off"
+                          required
+                        />
+                      </label>
+                    )}
+                  </>
+                )}
                 {method === 'direct' ? (
                   <p className="portal-hint">
                     Cukup setujui ketentuan untuk melanjutkan tanpa mengisi data diri.
+                  </p>
+                ) : method === 'password' ? (
+                  <p className="portal-hint">Tanyakan password WiFi kepada kasir.</p>
+                ) : method === 'survey' ? (
+                  <p className="portal-hint">Jawaban hanya dipakai untuk statistik gerai.</p>
+                ) : method === 'profile' ? (
+                  <p className="portal-hint">
+                    Gunakan data contoh. Nama, email, dan nomor tidak disimpan. Yang dicatat hanya jenis
+                    kelamin, kelompok usia, dan kota untuk statistik.
                   </p>
                 ) : (
                   method !== 'phone' && (
@@ -789,7 +1039,8 @@ export function Portal({
                   </span>
                   <h2>{gameNames[campaign.game]}</h2>
                   <p>
-                    {campaign.description || 'Selesaikan permainan untuk kesempatan mendapatkan voucher.'}
+                    {campaign.description ||
+                      'Selesaikan permainan untuk kesempatan mendapatkan voucher.'}
                   </p>
                   <Button
                     size="lg"

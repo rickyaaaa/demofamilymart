@@ -126,6 +126,9 @@
   }
 }
 @media (max-width: 620px) {
+  .profile-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .launch-nav-right .badge {
     display: none;
   }

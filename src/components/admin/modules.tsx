@@ -7,6 +7,8 @@ import {
   Check,
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   Gamepad2,
   Gift,
   Image as ImageIcon,
@@ -28,7 +30,13 @@ import { request, errorText } from '@/lib/client';
 import {
   accessMethods,
   defaultAccess,
+  defaultProfile,
+  defaultSurvey,
+  profileFields,
   type AccessMethod,
+  type PortalAccess,
+  type ProfileField,
+  type SurveyQuestion,
   canEdit,
   campaignFor,
   gameNames,
@@ -1208,8 +1216,168 @@ const methodNames: Record<AccessMethod, string> = {
   phone: 'Phone number',
   email: 'Email',
   account: 'WiFi account',
+  password: 'Venue password',
+  survey: 'Survey',
+  profile: 'Profile form',
   direct: 'Direct access',
 };
+const fieldNames: Record<ProfileField, string> = {
+  name: 'Name',
+  phone: 'Phone number',
+  email: 'Email',
+  birthdate: 'Date of birth',
+  gender: 'Gender',
+  city: 'City',
+};
+const copySurvey = (survey: SurveyQuestion[]) => survey.map((q) => ({ ...q, options: [...q.options] }));
+
+function SurveyEditor({
+  value,
+  onChange,
+}: {
+  value: SurveyQuestion[];
+  onChange: (value: SurveyQuestion[]) => void;
+}) {
+  const edit = (index: number, change: (question: SurveyQuestion) => SurveyQuestion) =>
+    onChange(value.map((question, i) => (i === index ? change(question) : question)));
+  return (
+    <div className="survey-editor">
+      {value.map((question, index) => (
+        <div className="survey-question" key={index}>
+          <div className="survey-question-head">
+            <span>Question {index + 1}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={'Remove question ' + (index + 1)}
+              disabled={value.length === 1}
+              onClick={() => onChange(value.filter((_, i) => i !== index))}
+            >
+              <Trash2 />
+            </Button>
+          </div>
+          <input
+            aria-label={'Question ' + (index + 1)}
+            value={question.prompt}
+            maxLength={140}
+            required
+            onChange={(e) => edit(index, (q) => ({ ...q, prompt: e.target.value }))}
+          />
+          <ol className="survey-options">
+            {question.options.map((option, o) => (
+              <li key={o}>
+                <input
+                  aria-label={'Question ' + (index + 1) + ' answer ' + (o + 1)}
+                  value={option}
+                  maxLength={60}
+                  required
+                  onChange={(e) =>
+                    edit(index, (q) => ({
+                      ...q,
+                      options: q.options.map((item, i) => (i === o ? e.target.value : item)),
+                    }))
+                  }
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={'Remove answer ' + (o + 1)}
+                  disabled={question.options.length <= 2}
+                  onClick={() =>
+                    edit(index, (q) => ({ ...q, options: q.options.filter((_, i) => i !== o) }))
+                  }
+                >
+                  <Trash2 />
+                </Button>
+              </li>
+            ))}
+          </ol>
+          {question.options.length < 5 && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="survey-add"
+              onClick={() => edit(index, (q) => ({ ...q, options: [...q.options, ''] }))}
+            >
+              <Plus /> Add answer
+            </Button>
+          )}
+        </div>
+      ))}
+      {value.length < 3 && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => onChange([...value, { prompt: '', options: ['', ''] }])}
+        >
+          <Plus /> Add question
+        </Button>
+      )}
+    </div>
+  );
+}
+
+type Count = { label: string; value: number };
+function Bars({ title, items, total }: { title: string; items: Count[]; total: number }) {
+  if (!items.length) return null;
+  return (
+    <div className="response-group">
+      <h3>{title}</h3>
+      {items.map((item) => (
+        <div key={item.label}>
+          <div>
+            <span>{item.label}</span>
+            <span>{total ? Math.round((item.value / total) * 100) : 0}%</span>
+          </div>
+          <div className="funnel-track">
+            <span style={{ width: (total ? (item.value / total) * 100 : 0) + '%' }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+function Responses({ value, access }: { value: Workspace['responses']; access: PortalAccess }) {
+  const showSurvey = access.methods.includes('survey') && value.survey.length > 0;
+  const showProfile = access.methods.includes('profile');
+  if (!showSurvey && !showProfile) return null;
+  const answers = Math.max(0, ...value.survey.map((q) => q.total));
+  return (
+    <section className="panel padded stack">
+      <div>
+        <h2>Visitor responses</h2>
+        <p>
+          {format(answers)} survey {answers === 1 ? 'response' : 'responses'} and{' '}
+          {format(value.profile.total)} {value.profile.total === 1 ? 'profile' : 'profiles'} from live
+          sessions
+        </p>
+      </div>
+      {showSurvey &&
+        value.survey.map((question) => (
+          <Bars
+            key={question.question}
+            title={question.question}
+            items={question.options}
+            total={question.total}
+          />
+        ))}
+      {showProfile &&
+        (value.profile.total ? (
+          <div className="response-grid">
+            <Bars title="Gender" items={value.profile.gender} total={value.profile.total} />
+            <Bars title="Age group" items={value.profile.age} total={value.profile.total} />
+            <Bars title="Top cities" items={value.profile.city} total={value.profile.total} />
+          </div>
+        ) : (
+          <p className="muted-text">
+            No profiles yet. Segments appear after the first visitor signs in.
+          </p>
+        ))}
+    </section>
+  );
+}
 
 function Preferences({ data, refresh }: ModuleProps) {
   const { user, hosted } = useAdmin();
@@ -1218,14 +1386,31 @@ function Preferences({ data, refresh }: ModuleProps) {
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
   const editable = user.role === 'Admin';
+  const [showPassword, setShowPassword] = useState(false);
   const access = setting.access ?? defaultAccess;
+  const survey = access.survey ?? defaultSurvey;
+  const profile = access.profile ?? defaultProfile;
+  const setAccess = (next: Partial<PortalAccess>) =>
+    setSetting({ ...setting, access: { ...access, ...next } });
   function toggleMethod(method: AccessMethod, enabled: boolean) {
     const methods = accessMethods.filter((key) =>
       key === method ? enabled : access.methods.includes(key),
     );
     if (!methods.length) return;
     const defaultMethod = methods.includes(access.defaultMethod) ? access.defaultMethod : methods[0];
-    setSetting({ ...setting, access: { methods, defaultMethod } });
+    setAccess({
+      methods,
+      defaultMethod,
+      survey: access.survey ?? (method === 'survey' ? copySurvey(defaultSurvey) : undefined),
+      profile: access.profile ?? (method === 'profile' ? { ...defaultProfile } : undefined),
+    });
+  }
+  function toggleField(field: ProfileField, enabled: boolean) {
+    const fields = profileFields.filter((key) =>
+      key === field ? enabled : profile.fields.includes(key),
+    );
+    if (!fields.length) return;
+    setAccess({ profile: { fields, otp: profile.otp && fields.includes('phone') } });
   }
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -1313,6 +1498,97 @@ function Preferences({ data, refresh }: ModuleProps) {
                 Direct access skips contact details. Visitors still accept the terms and privacy notice.
               </p>
             </section>
+            {access.methods.includes('password') && (
+              <section className="panel padded stack">
+                <div>
+                  <h2>Venue password</h2>
+                  <p>One password for every store. Cashiers share it with visitors at the counter.</p>
+                </div>
+                <Field
+                  label="Password"
+                  help="4 to 32 characters. Visitors never see it in the page source."
+                >
+                  <span className="password-input">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={access.password ?? ''}
+                      minLength={4}
+                      maxLength={32}
+                      required
+                      autoComplete="off"
+                      disabled={!editable || busy}
+                      onChange={(e) => setAccess({ password: e.target.value })}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-pressed={showPassword}
+                      onClick={() => setShowPassword(!showPassword)}
+                    >
+                      {showPassword ? <EyeOff /> : <Eye />}
+                    </Button>
+                  </span>
+                </Field>
+              </section>
+            )}
+            {access.methods.includes('survey') && (
+              <section className="panel padded stack">
+                <div>
+                  <h2>Survey questions</h2>
+                  <p>
+                    Visitors answer every question before they connect. Up to 3 questions with 2 to 5
+                    answers each.
+                  </p>
+                </div>
+                <fieldset disabled={!editable || busy}>
+                  <legend className="sr-only">Survey questions</legend>
+                  <SurveyEditor value={survey} onChange={(next) => setAccess({ survey: next })} />
+                </fieldset>
+              </section>
+            )}
+            {access.methods.includes('profile') && (
+              <section className="panel padded stack">
+                <div>
+                  <h2>Profile form</h2>
+                  <p>
+                    Pick the fields visitors fill in. Reports keep only gender, age group and city. Name,
+                    email and phone are never stored.
+                  </p>
+                </div>
+                <fieldset className="profile-fields" disabled={!editable || busy}>
+                  <legend className="sr-only">Profile fields</legend>
+                  {profileFields.map((field) => (
+                    <label className="check" key={field}>
+                      <input
+                        type="checkbox"
+                        checked={profile.fields.includes(field)}
+                        disabled={profile.fields.length === 1 && profile.fields.includes(field)}
+                        onChange={(e) => toggleField(field, e.target.checked)}
+                      />
+                      {fieldNames[field]}
+                    </label>
+                  ))}
+                </fieldset>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={profile.otp && profile.fields.includes('phone')}
+                    disabled={!editable || busy || !profile.fields.includes('phone')}
+                    onChange={(e) => setAccess({ profile: { ...profile, otp: e.target.checked } })}
+                  />
+                  <span>
+                    Verify the phone number with an SMS code
+                    <small>
+                      {profile.fields.includes('phone')
+                        ? 'Demo mode: no SMS is sent, the code appears on the visitor screen.'
+                        : 'Add the phone number field to use SMS codes.'}
+                    </small>
+                  </span>
+                </label>
+              </section>
+            )}
             <section className="panel padded stack">
               <h2>Portal text</h2>
               <Field label="Welcome headline">
@@ -1349,6 +1625,7 @@ function Preferences({ data, refresh }: ModuleProps) {
               </Field>
             </section>
           </form>
+          <Responses value={data.responses} access={data.settings.access ?? defaultAccess} />
           {editable && (
             <section className="panel padded">
               <h2>Administrative audit log</h2>

@@ -1,4 +1,4 @@
-import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { digest } from './auth';
 import { Problem } from './database';
@@ -14,13 +14,17 @@ import {
 } from './game-boards';
 import {
   accessMethods,
+  ageBand,
   campaignFor,
   dateKey,
   defaultAccess,
+  genders,
+  publicAccess,
   publicCampaign,
   voucherStatus,
   type Campaign,
   type EventType,
+  type PortalAccess,
   type Session,
   type State,
   type Voucher,
@@ -39,9 +43,29 @@ const actions = z.discriminatedUnion('step', [
       .trim()
       .regex(/^8[0-9]{8,11}$/, 'Masukkan 9–12 digit yang dimulai dengan 8.')
       .optional(),
+    password: z.string().max(64).optional(),
+    survey: z.array(z.number().int().nonnegative()).max(3).optional(),
+    profile: z
+      .object({
+        name: z.string().trim().max(80),
+        email: z.string().trim().max(120),
+        birthdate: z.string().trim().max(10),
+        gender: z.string().trim().max(40),
+        city: z.string().trim().max(60),
+      })
+      .partial()
+      .optional(),
+    otp: z.string().trim().max(6).optional(),
     terms: z.literal(true),
     privacy: z.literal(true),
     marketing: z.boolean(),
+  }),
+  z.object({
+    step: z.literal('otp'),
+    phone: z
+      .string()
+      .trim()
+      .regex(/^8[0-9]{8,11}$/, 'Masukkan 9–12 digit yang dimulai dengan 8.'),
   }),
   z.object({ step: z.literal('impression') }),
   z.object({ step: z.literal('video') }),
@@ -119,7 +143,7 @@ export function portalView(draft: State, key: string, code: string, preview = ''
     store: { code: store.code, name: store.name, city: store.city },
     campaign: pinned ? publicCampaign(pinned) : null,
     sponsor: sponsor ? { name: sponsor.name, color: sponsor.color, logo: sponsor.logo } : null,
-    settings: { ...draft.settings, access: draft.settings.access ?? defaultAccess },
+    settings: { ...draft.settings, access: publicAccess(draft.settings.access ?? defaultAccess) },
     session: session
       ? {
           consent: session.consent,
@@ -128,6 +152,11 @@ export function portalView(draft: State, key: string, code: string, preview = ''
           gameStarted: session.gameStarted,
           ended: session.ended,
           result: session.result,
+          // SMS is simulated in this demo, so the requesting device is shown the code it would receive.
+          otp:
+            session.otp && !session.consent
+              ? { sentTo: session.otp.hint, demoCode: session.otp.code, expires: session.otp.expires }
+              : null,
           board: session.board ? publicBoard(session.board) : null,
           answers: (session.answers ?? []).map((answer, index) => ({
             answer,
@@ -207,6 +236,76 @@ function completeGame(
   event(draft, session, 'voucher_claimed', { value });
 }
 
+const otpLifetime = 5 * 60000;
+type Consent = Extract<Action, { step: 'consent' }>;
+// Checks the fields each sign-in method requires and returns what may be kept: survey answers,
+// coarse profile segments, and an identity used only for hashing the visitor id.
+function checkAccess(access: PortalAccess, session: Session, action: Consent) {
+  const result: { survey?: Session['survey']; profile?: Session['profile']; identity?: string } = {};
+  if (action.method === 'password') {
+    const expected = access.password ?? '';
+    const given = action.password ?? '';
+    const a = createHash('sha256').update(given).digest();
+    const b = createHash('sha256').update(expected).digest();
+    if (!expected || !timingSafeEqual(a, b)) throw new Problem('Password WiFi salah.');
+  }
+  if (action.method === 'survey') {
+    const questions = access.survey ?? [];
+    const answers = action.survey ?? [];
+    if (
+      !questions.length ||
+      answers.length !== questions.length ||
+      answers.some((answer, index) => answer >= questions[index].options.length)
+    )
+      throw new Problem('Jawab semua pertanyaan survei.');
+    result.survey = answers.map((answer, index) => ({
+      question: questions[index].prompt,
+      answer: questions[index].options[answer],
+    }));
+  }
+  if (action.method === 'profile') {
+    const fields = access.profile?.fields ?? [];
+    const profile = action.profile ?? {};
+    const need = (field: string) => fields.includes(field as never);
+    if (need('name') && !profile.name) throw new Problem('Isi nama Anda.');
+    if (need('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email ?? ''))
+      throw new Problem('Alamat email tidak valid.');
+    if (need('phone') && (!action.phone || !demoPhone.verifyExample(action.phone).accepted))
+      throw new Problem('Nomor contoh tidak valid.');
+    if (need('birthdate')) {
+      const time = Date.parse((profile.birthdate ?? '') + 'T00:00:00Z');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(profile.birthdate ?? '') || !time || time > Date.now())
+        throw new Problem('Tanggal lahir tidak valid.');
+    }
+    if (need('gender') && !genders.includes(profile.gender as (typeof genders)[number]))
+      throw new Problem('Pilih jenis kelamin.');
+    if (need('city') && !profile.city) throw new Problem('Isi kota Anda.');
+    if (access.profile?.otp && need('phone')) {
+      const otp = session.otp;
+      if (!otp || otp.phone !== digest('otp:' + action.phone))
+        throw new Problem('Minta kode verifikasi terlebih dahulu.', 409);
+      if (Date.parse(otp.expires) < Date.now())
+        throw new Problem('Kode verifikasi kedaluwarsa. Minta kode baru.');
+      if (otp.attempts >= 5) throw new Problem('Terlalu banyak percobaan. Minta kode baru.', 429);
+      if (action.otp !== otp.code) {
+        otp.attempts += 1;
+        throw new Problem('Kode verifikasi salah.');
+      }
+    }
+    result.profile = {
+      gender: need('gender') ? profile.gender : undefined,
+      age: need('birthdate') && profile.birthdate ? ageBand(profile.birthdate) : undefined,
+      city: need('city') ? profile.city : undefined,
+    };
+    result.identity = need('phone')
+      ? action.phone
+      : need('email')
+        ? profile.email?.toLowerCase()
+        : undefined;
+  }
+  return result;
+}
+
 export function advance(draft: State, key: string, code: string, action: Action) {
   const { store, campaign } = selection(draft, code);
   let session = findSession(draft, key, store.id);
@@ -229,21 +328,48 @@ export function advance(draft: State, key: string, code: string, action: Action)
     return portalView(draft, key, code);
   }
   if (!session) throw new Problem('Buka kembali portal untuk memulai sesi.', 409);
+  if (action.step === 'otp') {
+    const access = draft.settings.access ?? defaultAccess;
+    if (session.consent) return portalView(draft, key, code);
+    if (!access.methods.includes('profile') || !access.profile?.otp)
+      throw new Problem('Verifikasi SMS tidak aktif untuk portal ini.', 409);
+    if (!demoPhone.verifyExample(action.phone).accepted) throw new Problem('Nomor contoh tidak valid.');
+    if (session.otp && Date.parse(session.otp.expires) - Date.now() > otpLifetime - 30000)
+      throw new Problem('Tunggu 30 detik sebelum meminta kode baru.', 429);
+    session.otp = {
+      code: String(randomInt(100000, 1000000)),
+      phone: digest('otp:' + action.phone),
+      hint: '+62 ••• ' + action.phone.slice(-4),
+      expires: new Date(Date.now() + otpLifetime).toISOString(),
+      attempts: 0,
+    };
+    return portalView(draft, key, code);
+  }
   if (action.step === 'consent') {
     if (!session.consent) {
       const access = draft.settings.access ?? defaultAccess;
       if (!access.methods.includes(action.method))
         throw new Problem('Metode masuk sudah berubah. Muat ulang portal untuk melanjutkan.', 409);
-      if (action.method === 'phone' && (!action.phone || !demoPhone.verifyExample(action.phone).accepted))
+      if (
+        action.method === 'phone' &&
+        (!action.phone || !demoPhone.verifyExample(action.phone).accepted)
+      )
         throw new Problem('Nomor contoh tidak valid.');
+      const details = checkAccess(access, session, action);
       session.campaign = campaign?.id ?? '';
       session.sponsor = campaign?.sponsor ?? '';
       session.config = campaign ? structuredClone(campaign) : undefined;
       session.consent = now();
       session.marketing = action.marketing;
       session.method = action.method;
-      session.visitor =
-        action.method === 'phone' ? digest('visitor:' + action.phone) : digest('demo:' + key);
+      session.survey = details.survey;
+      session.profile = details.profile;
+      delete session.otp;
+      session.visitor = details.identity
+        ? digest('visitor:' + details.identity)
+        : action.method === 'phone'
+          ? digest('visitor:' + action.phone)
+          : digest('demo:' + key);
       event(draft, session, 'consent_submitted', { method: action.method });
     }
     return portalView(draft, key, code);

@@ -116,6 +116,10 @@ export async function GET(request: Request, { params }: Context) {
           ? result
           : {
               ...result,
+              settings: {
+                ...result.settings,
+                access: result.settings.access && { ...result.settings.access, password: undefined },
+              },
               audit: [],
               sponsors: result.sponsors.map((s) => ({ ...s, email: '', contact: '' })),
             },

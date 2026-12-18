@@ -210,6 +210,47 @@ export function workspace(state: State) {
     }),
     settings: state.settings,
     audit: state.audit.slice(-40).reverse(),
+    responses: responses(state),
+  };
+}
+type Count = { label: string; value: number };
+const tally = (values: (string | undefined)[]): Count[] => {
+  const counts = new Map<string, number>();
+  for (const value of values) if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return [...counts].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
+};
+// Aggregates survey answers and coarse profile segments; no individual answers leave the server.
+function responses(state: State) {
+  const answered = state.sessions.filter((s) => s.survey?.length);
+  const profiled = state.sessions.filter((s) => s.profile);
+  return {
+    survey: (state.settings.access?.survey ?? []).map((question) => {
+      const answers = answered.flatMap(
+        (s) =>
+          s.survey?.filter((item) => item.question === question.prompt).map((item) => item.answer) ?? [],
+      );
+      return {
+        question: question.prompt,
+        total: answers.length,
+        options: question.options.map((option) => ({
+          label: option,
+          value: answers.filter((answer) => answer === option).length,
+        })),
+      };
+    }),
+    profile: {
+      total: profiled.length,
+      gender: tally(profiled.map((s) => s.profile?.gender)),
+      age: tally(profiled.map((s) => s.profile?.age)),
+      city: tally(
+        profiled.map((s) =>
+          s.profile?.city
+            ?.trim()
+            .toLowerCase()
+            .replace(/\b\w/g, (c) => c.toUpperCase()),
+        ),
+      ).slice(0, 5),
+    },
   };
 }
 export type Workspace = ReturnType<typeof workspace>;

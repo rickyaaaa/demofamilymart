@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import {
   campaignFor,
   defaultAccess,
+  publicAccess,
   publicCampaign,
   type Campaign,
   type Settings,
@@ -93,7 +94,7 @@ export function MobilePreview({
         {host &&
           createPortal(
             <Portal
-              key={[restart, store.id, access.defaultMethod, ...access.methods].join(':')}
+              key={[restart, store.id, JSON.stringify(publicAccess(access))].join(':')}
               store={store.code}
               via="Login page"
               draft={{
@@ -105,7 +106,7 @@ export function MobilePreview({
                   sponsor: sponsor
                     ? { name: sponsor.name, logo: sponsor.logo, color: sponsor.color }
                     : null,
-                  settings: { ...settings, access },
+                  settings: { ...settings, access: publicAccess(access) },
                   session: null,
                   voucher: null,
                 },

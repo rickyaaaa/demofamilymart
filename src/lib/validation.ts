@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { accessMethods, bannerFormats, gameNames, statuses } from './model';
+import { accessMethods, bannerFormats, gameNames, profileFields, statuses } from './model';
 export const text = z.string().trim();
 export const word = text.min(1).max(180);
 export const long = text.max(4000);
@@ -117,13 +117,41 @@ export const storeSchema = z.object({
   status: z.enum(['Active', 'Offline']),
   gateway: word,
 });
+const surveyQuestion = z.object({
+  prompt: z.string().trim().min(3, 'Each survey question needs text.').max(140),
+  options: z
+    .array(z.string().trim().min(1).max(60))
+    .min(2, 'Each survey question needs at least two answers.')
+    .max(5, 'Use at most five answers per question.'),
+});
 const accessSchema = z
   .object({
     methods: z.array(z.enum(accessMethods)).min(1).max(accessMethods.length),
     defaultMethod: z.enum(accessMethods),
+    password: z.string().trim().max(32, 'Use at most 32 characters for the venue password.').optional(),
+    survey: z.array(surveyQuestion).max(3, 'Use at most three survey questions.').optional(),
+    profile: z
+      .object({ fields: z.array(z.enum(profileFields)).max(profileFields.length), otp: z.boolean() })
+      .optional(),
   })
   .refine(({ methods }) => new Set(methods).size === methods.length, 'Each method must be unique.')
-  .refine(({ methods, defaultMethod }) => methods.includes(defaultMethod), 'Enable the default method.');
+  .refine(({ methods, defaultMethod }) => methods.includes(defaultMethod), 'Enable the default method.')
+  .refine(
+    ({ methods, password }) => !methods.includes('password') || (password?.length ?? 0) >= 4,
+    'Set a venue password of at least 4 characters.',
+  )
+  .refine(
+    ({ methods, survey }) => !methods.includes('survey') || (survey?.length ?? 0) > 0,
+    'Add at least one survey question.',
+  )
+  .refine(
+    ({ methods, profile }) => !methods.includes('profile') || (profile?.fields.length ?? 0) > 0,
+    'Choose at least one profile field.',
+  )
+  .refine(
+    ({ profile }) => !profile?.otp || profile.fields.includes('phone'),
+    'SMS verification needs the phone number field.',
+  );
 export const settingsSchema = z.object({
   welcome: word,
   terms: long,
