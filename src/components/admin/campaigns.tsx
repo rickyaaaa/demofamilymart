@@ -2,18 +2,7 @@
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Copy,
-  Eye,
-  Megaphone,
-  Pause,
-  Play,
-  Plus,
-  Search,
-  Trash2,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Copy, Eye, Pause, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { Badge, Confirm, Empty, ErrorState, Field, Title } from '@/components/ui/shared';
 import { Button } from '@/components/ui/button';
 import { errorText, request } from '@/lib/client';
@@ -25,6 +14,16 @@ import type { Workspace } from '@/lib/overview';
 import { useAdmin } from './shell';
 import { useAnalytics } from './live';
 import { format } from './analytics';
+import { GameGlyph } from './game-glyph';
+
+const day = new Intl.DateTimeFormat('en', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const schedule = (start: string, end: string) =>
+  day.format(new Date(start)) + ' to ' + day.format(new Date(end));
 
 export function Campaigns({
   data,
@@ -239,13 +238,11 @@ export function Campaigns({
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.slice((currentPage - 1) * 8, currentPage * 8).map((campaign, index) => (
+                  {rows.slice((currentPage - 1) * 8, currentPage * 8).map((campaign) => (
                     <tr key={campaign.id}>
                       <td>
                         <Link className="table-link" href={'/dashboard/campaigns/' + campaign.id}>
-                          <span className={'campaign-mini tone-' + (index % 3)}>
-                            <Megaphone size={16} />
-                          </span>
+                          <GameGlyph game={campaign.game} />
                           <span>
                             {campaign.name}
                             <small>{gameNames[campaign.game]}</small>
@@ -259,9 +256,7 @@ export function Campaigns({
                       <td>
                         {campaign.stores.length ? campaign.stores.length + ' selected' : 'All stores'}
                       </td>
-                      <td>
-                        {campaign.start} to {campaign.end}
-                      </td>
+                      <td>{schedule(campaign.start, campaign.end)}</td>
                       <td>{actions(campaign)}</td>
                     </tr>
                   ))}
@@ -352,9 +347,7 @@ function CampaignDetail({
             </div>
             <div>
               <dt>Schedule</dt>
-              <dd>
-                {campaign.start} to {campaign.end}
-              </dd>
+              <dd>{schedule(campaign.start, campaign.end)}</dd>
             </div>
             <div>
               <dt>Priority</dt>

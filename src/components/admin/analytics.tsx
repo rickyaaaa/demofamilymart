@@ -17,7 +17,6 @@ import {
   Gift,
   LogOut,
   MapPin,
-  Radio,
   Smartphone,
   Store,
   Ticket,
@@ -28,9 +27,7 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
+  Line,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -42,6 +39,7 @@ import type { Overview } from '@/lib/overview';
 import type { EventType } from '@/lib/model';
 import { useTheme } from '@/components/theme';
 import { useAdmin } from './shell';
+import { GameGlyph } from './game-glyph';
 import { defaults, useAnalytics, type Filters } from './live';
 export const format = (value: number) => new Intl.NumberFormat('en-US').format(value);
 const shortDate = (date: string) =>
@@ -159,11 +157,14 @@ export function Feed({
   value,
   connection,
   showStatus = true,
+  limit,
 }: {
   value: Overview;
   connection: string;
   showStatus?: boolean;
+  limit?: number;
 }) {
+  const feed = limit ? value.feed.slice(0, limit) : value.feed;
   return (
     <Panel
       title="Live activity"
@@ -178,11 +179,11 @@ export function Feed({
         )
       }
     >
-      {value.feed.length === 0 ? (
+      {feed.length === 0 ? (
         <Empty title="Waiting for demo activity">Open a store portal to see events appear here.</Empty>
       ) : (
-        <ul className="activity-list">
-          {value.feed.map((event) => {
+        <ul className={'activity-list' + (limit ? ' activity-list-fixed' : '')}>
+          {feed.map((event) => {
             const Icon = eventIcons[event.type as EventType] ?? Activity;
             return (
               <li key={event.id}>
@@ -212,7 +213,22 @@ export function Feed({
     </Panel>
   );
 }
+function Delta({ current, previous }: { current: number; previous: number }) {
+  if (!previous) return null;
+  const change = Math.round(((current - previous) / previous) * 1000) / 10;
+  const down = change < 0;
+  return (
+    <span className={'delta ' + (down ? 'delta-down' : 'delta-up')}>
+      {down ? <ArrowDownRight size={12} /> : <ArrowUpRight size={12} />}
+      {Math.abs(change)}%
+    </span>
+  );
+}
 function CampaignTable({ value }: { value: Overview }) {
+  const top = value.campaigns[0]?.impressions ?? 0;
+  // Campaigns with almost no traffic (test runs) make the ranking and the rate column misleading.
+  const ranked = value.campaigns.filter((c) => c.impressions >= top * 0.01);
+  const hidden = value.campaigns.length - ranked.length;
   return (
     <Panel
       title="Campaign performance"
@@ -234,13 +250,17 @@ function CampaignTable({ value }: { value: Overview }) {
             </tr>
           </thead>
           <tbody>
-            {value.campaigns.slice(0, 5).map((c) => (
+            {ranked.slice(0, 5).map((c) => (
               <tr key={c.id}>
                 <td>
                   <Link className="table-link" href={'/dashboard/campaigns/' + c.id}>
+                    <GameGlyph game={c.game} />
                     <span>
                       {c.name}
-                      <small>{c.status}</small>
+                      <small>
+                        {c.sponsorName}
+                        {c.status !== 'Active' ? ' · ' + c.status : ''}
+                      </small>
                     </span>
                   </Link>
                 </td>
@@ -255,13 +275,18 @@ function CampaignTable({ value }: { value: Overview }) {
         </table>
       </div>
       {!value.campaigns.length && <Empty title="No campaigns" />}
+      {hidden > 0 && (
+        <p className="panel-note">
+          {hidden} {hidden === 1 ? 'campaign has' : 'campaigns have'} too little traffic to rank
+        </p>
+      )}
     </Panel>
   );
 }
 function Funnel({ value }: { value: Overview }) {
   const max = Math.max(...value.funnel.map((step) => step.value), 1);
   return (
-    <Panel title="Customer conversion" description="From WiFi access through voucher redemption">
+    <Panel title="Customer conversion" description="From WiFi access to voucher redemption">
       <div className="funnel">
         {value.funnel.map((step, index) => (
           <div key={step.name}>
@@ -284,28 +309,67 @@ function Funnel({ value }: { value: Overview }) {
     </Panel>
   );
 }
+type TipProps = {
+  active?: boolean;
+  label?: string;
+  payload?: { dataKey?: string | number; value?: number }[];
+};
+function TrendTip({ active, label, payload }: TipProps) {
+  if (!active || !payload?.length) return null;
+  const get = (key: string) => payload.find((p) => p.dataKey === key)?.value;
+  const previous = get('previousUsers');
+  return (
+    <div className="chart-tip">
+      <strong>{format(get('users') ?? 0)}</strong>
+      <span>users · {label}</span>
+      <span>{format(get('newUsers') ?? 0)} new</span>
+      {previous !== undefined && <span>{format(previous)} a period earlier</span>}
+    </div>
+  );
+}
 function Trend({ value }: { value: Overview }) {
   const palette = useChartPalette();
   const chartColors = palette.series;
+  const hasPrevious = value.trend.some((row) => row.previousUsers);
   return (
     <Panel
+      className="trend-panel"
       title="WiFi users trend"
       description={
-        value.historical
-          ? 'Daily unique users and first-time connections for completed days'
-          : 'Daily unique users and first-time live connections'
+        value.historical ? 'Daily users for completed days' : 'Daily users from live connections'
       }
       action={
         <div className="chart-legend">
           <Legend color={chartColors[0]}>Total users</Legend>
           <Legend color={chartColors[1]}>New users</Legend>
+          {hasPrevious && (
+            <span className="legend-item">
+              <i className="legend-dash" />
+              Previous period
+            </span>
+          )}
         </div>
       }
     >
+      <div className="trend-summary">
+        <strong>{format(value.users)}</strong>
+        <Delta current={value.users} previous={value.previous.users} />
+        <span>
+          {value.previous.users
+            ? 'vs ' + format(value.previous.users) + ' previous period'
+            : 'WiFi users'}
+        </span>
+      </div>
       {value.trend.some((row) => row.users > 0) ? (
         <div className="line-chart" aria-label="Daily WiFi user trend">
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <AreaChart data={value.trend} margin={{ top: 12, right: 16, left: 0, bottom: 0 }}>
+              <defs>
+                <linearGradient id="trend-fill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={chartColors[0]} stopOpacity={0.16} />
+                  <stop offset="100%" stopColor={chartColors[0]} stopOpacity={0} />
+                </linearGradient>
+              </defs>
               <CartesianGrid stroke={palette.grid} vertical={false} />
               <XAxis
                 dataKey="label"
@@ -325,18 +389,31 @@ function Trend({ value }: { value: Overview }) {
                 allowDecimals={false}
               />
               <Tooltip
-                contentStyle={{ ...palette.tooltip, borderRadius: 10, fontSize: 12 }}
-                labelStyle={{ color: palette.tooltip.color, fontWeight: 600 }}
-                cursor={{ stroke: palette.grid }}
+                content={<TrendTip />}
+                cursor={{ stroke: palette.label, strokeDasharray: '4 4' }}
               />
+              {hasPrevious && (
+                <Line
+                  type="monotone"
+                  dataKey="previousUsers"
+                  name="Previous period"
+                  stroke={palette.label}
+                  strokeOpacity={0.55}
+                  strokeDasharray="4 4"
+                  strokeWidth={1.5}
+                  dot={false}
+                  activeDot={false}
+                  isAnimationActive={false}
+                />
+              )}
               <Area
                 type="monotone"
                 dataKey="users"
                 name="Total users"
                 stroke={chartColors[0]}
-                fill={chartColors[0]}
-                fillOpacity={0.08}
+                fill="url(#trend-fill)"
                 strokeWidth={2.5}
+                activeDot={{ r: 5, strokeWidth: 3, stroke: palette.tooltip.backgroundColor }}
                 isAnimationActive={false}
               />
               <Area
@@ -346,6 +423,7 @@ function Trend({ value }: { value: Overview }) {
                 stroke={chartColors[1]}
                 fillOpacity={0}
                 strokeWidth={2}
+                activeDot={{ r: 4, strokeWidth: 2, stroke: palette.tooltip.backgroundColor }}
                 isAnimationActive={false}
               />
             </AreaChart>
@@ -359,45 +437,61 @@ function Trend({ value }: { value: Overview }) {
     </Panel>
   );
 }
-function Access({ value }: { value: Overview }) {
+function LiveCard({ value, canPresent }: { value: Overview; canPresent: boolean }) {
+  const latest = value.feed[0];
+  return (
+    <section className="live-card" aria-label="Live in stores">
+      <div className="live-card-head">
+        <span>
+          <i className="live-dot" />
+          Live in stores
+        </span>
+        {canPresent && (
+          <Link href="/dashboard/presentation">
+            Present live <ArrowRight size={14} />
+          </Link>
+        )}
+      </div>
+      <strong>{format(value.today)}</strong>
+      <p>Connections today · {format(value.active)} active in the last 30 minutes</p>
+      {latest && (
+        <div className="live-card-latest">
+          <span>{latest.label}</span>
+          <small>
+            {latest.store} ·{' '}
+            {new Date(latest.at).toLocaleTimeString('en-GB', {
+              hour: '2-digit',
+              minute: '2-digit',
+              timeZone: 'Asia/Jakarta',
+            })}
+          </small>
+        </div>
+      )}
+    </section>
+  );
+}
+function AccessMix({ value }: { value: Overview }) {
   const palette = useChartPalette();
-  const chartColors = palette.series;
   const entries = value.access.filter((entry) => entry.value > 0);
   const total = entries.reduce((sum, entry) => sum + entry.value, 0);
   return (
     <Panel title="Access methods" description="How customers reached the portal">
       {total ? (
-        <div className="access-body">
-          <div className="donut" aria-label="Access method distribution">
-            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-              <PieChart>
-                <Pie
-                  data={entries}
-                  dataKey="value"
-                  nameKey="name"
-                  innerRadius="73%"
-                  outerRadius="92%"
-                  paddingAngle={2}
-                  stroke="none"
-                  isAnimationActive={false}
-                >
-                  {entries.map((entry, index) => (
-                    <Cell key={entry.name} fill={chartColors[index]} />
-                  ))}
-                </Pie>
-                <Tooltip contentStyle={{ ...palette.tooltip, borderRadius: 10, fontSize: 12 }} />
-              </PieChart>
-            </ResponsiveContainer>
-            <div className="donut-center">
-              <strong>{format(total)}</strong>
-              <span>Connections</span>
-            </div>
-          </div>
-          <div className="donut-legend">
+        <div className="mix">
+          <div className="mix-bar" role="img" aria-label="Access method share">
             {entries.map((entry, index) => (
-              <div key={entry.name}>
-                <Legend color={chartColors[index]}>{entry.name}</Legend>
+              <span
+                key={entry.name}
+                style={{ flexGrow: entry.value, backgroundColor: palette.series[index] }}
+              />
+            ))}
+          </div>
+          <div className="mix-list">
+            {entries.map((entry, index) => (
+              <div key={entry.name} style={{ borderColor: palette.series[index] }}>
                 <strong>{Math.round((entry.value / total) * 100)}%</strong>
+                <span>{entry.name}</span>
+                <small>{format(entry.value)}</small>
               </div>
             ))}
           </div>
@@ -408,45 +502,126 @@ function Access({ value }: { value: Overview }) {
     </Panel>
   );
 }
+function Busiest({ value }: { value: Overview }) {
+  const max = Math.max(...value.weekday.map((d) => d.value), 0);
+  const peak = value.weekday.find((d) => d.value === max && max > 0);
+  return (
+    <Panel
+      title="Busiest day"
+      description={
+        peak ? 'Average WiFi users by weekday, ' + peak.day + ' leads' : 'Average WiFi users by weekday'
+      }
+    >
+      {max ? (
+        <div className="week-bars" role="img" aria-label={'Busiest day is ' + peak?.day}>
+          {value.weekday.map((d) => (
+            <div key={d.day} className={d === peak ? 'is-peak' : ''}>
+              <small>{d === peak ? format(d.value) : ''}</small>
+              <span style={{ height: Math.max(6, (d.value / max) * 100) + '%' }} />
+              <em>{d.day}</em>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Empty title="Not enough days yet" />
+      )}
+    </Panel>
+  );
+}
+function VoucherGauge({ value }: { value: Overview }) {
+  const ticks = 36;
+  const filled = Math.round((Math.min(value.redemptionRate, 100) / 100) * ticks);
+  return (
+    <Panel title="Voucher redemption" description="Claimed vouchers used at the cashier">
+      <div className="gauge">
+        <svg viewBox="0 0 220 120" aria-hidden="true">
+          {Array.from({ length: ticks }, (_, i) => {
+            const angle = Math.PI - (i / (ticks - 1)) * Math.PI;
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+            return (
+              <line
+                key={i}
+                x1={110 + 78 * cos}
+                y1={110 - 78 * sin}
+                x2={110 + 100 * cos}
+                y2={110 - 100 * sin}
+                className={i < filled ? 'gauge-on' : 'gauge-off'}
+                strokeWidth="4.5"
+                strokeLinecap="round"
+              />
+            );
+          })}
+        </svg>
+        <div className="gauge-center">
+          <strong>{value.redemptionRate}%</strong>
+          <span>redeemed</span>
+        </div>
+      </div>
+      <div className="gauge-stats">
+        <span>
+          Claimed<strong>{format(value.claimed)}</strong>
+        </span>
+        <span>
+          Redeemed<strong>{format(value.redeemed)}</strong>
+        </span>
+      </div>
+    </Panel>
+  );
+}
 function Metrics({ value }: { value: Overview }) {
-  const trend = value.previousUsers
-    ? Math.round(((value.users - value.previousUsers) / value.previousUsers) * 100)
-    : null;
   const primary = [
-    { label: 'Total WiFi users', value: format(value.users), hint: 'Unique visitors', trend },
-    { label: 'Ad impressions', value: format(value.impressions), hint: 'Sponsored content viewed' },
-    { label: 'Vouchers claimed', value: format(value.claimed), hint: 'Rewards issued' },
+    {
+      label: 'Total WiFi users',
+      value: value.users,
+      previous: value.previous.users,
+      hint: 'Unique visitors',
+    },
+    {
+      label: 'Ad impressions',
+      value: value.impressions,
+      previous: value.previous.impressions,
+      hint: 'Sponsored content viewed',
+    },
+    {
+      label: 'Vouchers claimed',
+      value: value.claimed,
+      previous: value.previous.claimed,
+      hint: 'Rewards issued',
+    },
     {
       label: 'Vouchers redeemed',
-      value: format(value.redeemed),
-      hint: value.redemptionRate + '% of claimed vouchers',
+      value: value.redeemed,
+      previous: value.previous.redeemed,
+      hint: 'Used at the cashier',
     },
   ];
   const secondary = [
     { label: 'New connections', value: format(value.newUsers), hint: 'First-time visitors' },
+    { label: 'Returning visitors', value: format(value.returning), hint: 'Came back in this period' },
     {
       label: 'Avg. session duration',
       value: Math.floor(value.seconds / 60) + 'm ' + (value.seconds % 60) + 's',
       hint: 'Completed sessions',
     },
     { label: 'Campaign engagement', value: format(value.engagement), hint: 'Games completed' },
-    { label: 'Live active sessions', value: format(value.active), hint: 'Connected in last 30 minutes' },
   ];
   return (
     <>
       <div className="metrics">
-        {primary.map(({ label, value: metric, hint, trend }) => (
-          <article className="metric" key={label}>
-            <div>{label}</div>
-            <strong>{metric}</strong>
+        {primary.map((metric) => (
+          <article className="metric" key={metric.label}>
+            <div>{metric.label}</div>
+            <strong>{format(metric.value)}</strong>
             <small>
-              {trend !== undefined && trend !== null && (
-                <span className={trend < 0 ? 'trend-down' : 'trend-up'}>
-                  {trend < 0 ? <ArrowDownRight size={14} /> : <ArrowUpRight size={14} />}
-                  {Math.abs(trend)}%
-                </span>
+              {metric.previous ? (
+                <>
+                  <Delta current={metric.value} previous={metric.previous} />
+                  vs previous period
+                </>
+              ) : (
+                metric.hint
               )}
-              {trend !== undefined && trend !== null ? 'vs previous period' : hint}
             </small>
           </article>
         ))}
@@ -461,6 +636,38 @@ function Metrics({ value }: { value: Overview }) {
         ))}
       </section>
     </>
+  );
+}
+function Sponsors({ value }: { value: Overview }) {
+  const total = value.sponsors.reduce((n, s) => n + s.impressions, 0);
+  const sponsors = [...value.sponsors].sort((a, b) => b.impressions - a.impressions);
+  return (
+    <Panel title="Sponsor performance" description="Share of sponsored impressions">
+      <ul className="sponsor-list">
+        {sponsors.map((s) => (
+          <li key={s.id}>
+            <i style={{ backgroundColor: s.color }} />
+            <div>
+              <div>
+                <strong>{s.name}</strong>
+                <span>{total ? Math.round((s.impressions / total) * 100) : 0}%</span>
+              </div>
+              <div className="funnel-track">
+                <span
+                  style={{
+                    width: (total ? (s.impressions / total) * 100 : 0) + '%',
+                    backgroundColor: s.color,
+                  }}
+                />
+              </div>
+              <small>
+                {s.plan} package · {format(s.impressions)} impressions · {format(s.engagement)} engaged
+              </small>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
 function exportCsv(value: Overview) {
@@ -506,18 +713,10 @@ export function Analytics({ mode = 'overview' }: { mode?: string }) {
         }
       >
         <FilterBar filters={filters} setFilters={setFilters} />
-        {mode === 'reports' ? (
+        {mode === 'reports' && (
           <Button disabled={!value} onClick={() => value && exportCsv(value)}>
             <Download size={16} /> Export CSV
           </Button>
-        ) : (
-          user.role !== 'Viewer' && (
-            <Button asChild>
-              <Link href="/dashboard/presentation">
-                <Radio size={16} /> Present live
-              </Link>
-            </Button>
-          )
         )}
       </Title>
       <div className="workspace-status">
@@ -561,11 +760,19 @@ export function Analytics({ mode = 'overview' }: { mode?: string }) {
           <Metrics value={value} />
           <div className="overview-grid">
             <Trend value={value} />
-            <Access value={value} />
+            <div className="overview-side">
+              <LiveCard value={value} canPresent={user.role !== 'Viewer'} />
+              <AccessMix value={value} />
+            </div>
+          </div>
+          <div className="overview-grid triple-grid">
+            <Busiest value={value} />
+            <VoucherGauge value={value} />
+            <Funnel value={value} />
           </div>
           <div className="overview-grid secondary-grid">
             <CampaignTable value={value} />
-            <Funnel value={value} />
+            <Feed value={value} connection={connection} showStatus={false} limit={4} />
           </div>
           <div className="overview-grid secondary-grid">
             <Panel
@@ -607,50 +814,7 @@ export function Analytics({ mode = 'overview' }: { mode?: string }) {
                 </table>
               </div>
             </Panel>
-            <Feed value={value} connection={connection} showStatus={false} />
-          </div>
-          <div className="overview-grid secondary-grid">
-            <Panel title="Sponsor performance" description="Illustrative brands and campaign packages">
-              <div className="table-scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Sponsor</th>
-                      <th>Package</th>
-                      <th>Impressions</th>
-                      <th>Engaged</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {value.sponsors.map((s) => (
-                      <tr key={s.id}>
-                        <td>{s.name}</td>
-                        <td>{s.plan}</td>
-                        <td>{format(s.impressions)}</td>
-                        <td>{format(s.engagement)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Panel>
-            <Panel
-              title="New vs. returning visitors"
-              description="Unique visitors in the selected period"
-            >
-              <div className="stat-breakdown">
-                <span>
-                  New visitors<strong>{format(value.newUsers)}</strong>
-                </span>
-                <span>
-                  Returning visitors<strong>{format(value.returning)}</strong>
-                </span>
-                <span>
-                  Voucher redemption rate
-                  <strong>{value.redemptionRate}%</strong>
-                </span>
-              </div>
-            </Panel>
+            <Sponsors value={value} />
           </div>
           <p className="data-footnote">
             {shortDate(value.from)} to {shortDate(value.to)} ·{' '}

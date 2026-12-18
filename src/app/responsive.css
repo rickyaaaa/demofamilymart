@@ -42,6 +42,12 @@
   .overview-grid {
     grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
   }
+  .overview-grid.triple-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .triple-grid > :last-child {
+    grid-column: 1 / -1;
+  }
   .access-body {
     display: flex;
     flex-direction: column;
@@ -280,6 +286,36 @@
   }
   .overview-grid {
     margin-bottom: 12px;
+  }
+  .overview-grid.triple-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .table-link {
+    min-width: 176px;
+  }
+  .game-glyph {
+    width: 36px;
+    height: 36px;
+  }
+  .game-glyph svg {
+    width: 28px;
+    height: 28px;
+  }
+  .overview-side {
+    gap: 12px;
+  }
+  .trend-summary,
+  .mix,
+  .week-bars,
+  .sponsor-list,
+  .panel-note {
+    padding-inline: 16px;
+  }
+  .trend-summary strong {
+    font-size: 30px;
+  }
+  .trend-panel .line-chart {
+    min-height: 240px;
   }
   .panel-header {
     padding: 16px 16px 12px;

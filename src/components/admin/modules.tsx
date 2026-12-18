@@ -9,7 +9,6 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
-  Gamepad2,
   Gift,
   Image as ImageIcon,
   MapPin,
@@ -35,6 +34,7 @@ import {
   profileFields,
   type AccessMethod,
   type PortalAccess,
+  type Game,
   type ProfileField,
   type SurveyQuestion,
   canEdit,
@@ -53,6 +53,7 @@ import { useAnalytics, useWorkspace } from './live';
 import { Feed, format } from './analytics';
 import { Campaigns } from './campaigns';
 import { MobilePreview } from './portal-preview';
+import { GameGlyph } from './game-glyph';
 import { MiniGamePreview } from '@/components/customer/mini-games';
 
 type ModuleProps = { data: Workspace; refresh: () => Promise<Workspace | null> };
@@ -781,7 +782,7 @@ function Content({ data, refresh }: ModuleProps) {
 function Games({ data }: ModuleProps) {
   const [active, setActive] = useState<Campaign | null>(null);
   const [feedback, setFeedback] = useState('');
-  const games = Object.entries(gameNames);
+  const games = Object.entries(gameNames) as [Game, string][];
   return (
     <>
       <Title
@@ -789,7 +790,7 @@ function Games({ data }: ModuleProps) {
         description="Review playable game templates and configure items in their campaigns."
       />
       <div className="tile-grid">
-        {games.map(([key, title], index) => {
+        {games.map(([key, title]) => {
           const campaign =
             data.campaigns.find((c) => c.game === key && c.status === 'Active') ??
             data.campaigns.find((c) => c.game === key);
@@ -801,9 +802,7 @@ function Games({ data }: ModuleProps) {
             );
           return (
             <article className="panel padded game-tile" key={key}>
-              <span className={'campaign-mini tone-' + (index % 3)}>
-                <Gamepad2 size={20} />
-              </span>
+              <GameGlyph game={key} large />
               <Badge tone="green">Playable</Badge>
               <h2>{title}</h2>
               <p>{campaign ? 'Configured in ' + campaign.name : 'Configure this game in a campaign.'}</p>

@@ -1,4 +1,5 @@
 import { campaignFor, dateKey, eventNames, voucherStatus, type State } from './model';
+const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const dayMs = 86400000;
 const rate = (numerator: number, denominator: number) =>
   denominator ? Math.round((numerator / denominator) * 1000) / 10 : 0;
@@ -92,8 +93,23 @@ export function overview(state: State, store: string, days: number, liveOnly: bo
         hs.reduce((n, h) => n + h.impressions, 0) +
         events.filter((e) => e.type === 'campaign_impression' && dateKey(Date.parse(e.at)) === date)
           .length,
+      // Same weekday position one period earlier, drawn as a dashed comparison line.
+      previousUsers: previous.length
+        ? previous
+            .filter((h) => h.date === dateKey(Date.parse(date) - days * dayMs))
+            .reduce((n, h) => n + h.users, 0)
+        : undefined,
     };
   });
+  const weekday = weekdays.map((day, index) => {
+    const rows = trend.filter((row) => (new Date(row.date).getUTCDay() + 6) % 7 === index);
+    return {
+      day,
+      value: rows.length ? Math.round(rows.reduce((n, row) => n + row.users, 0) / rows.length) : 0,
+    };
+  });
+  const previousSum = (key: 'users' | 'impressions' | 'claimed' | 'redeemed') =>
+    previous.reduce((n, h) => n + h[key], 0);
   const campaigns = state.campaigns
     .filter((c) => !c.removed)
     .map((c) => {
@@ -109,6 +125,8 @@ export function overview(state: State, store: string, days: number, liveOnly: bo
         id: c.id,
         name: c.name,
         sponsor: c.sponsor,
+        sponsorName: state.sponsors.find((s) => s.id === c.sponsor)?.name ?? '',
+        game: c.game,
         status: c.status,
         impressions: campaignImpressions,
         engagement: engagements,
@@ -135,6 +153,7 @@ export function overview(state: State, store: string, days: number, liveOnly: bo
   const sponsors = state.sponsors.map((s) => ({
     id: s.id,
     name: s.name,
+    color: s.color,
     plan: s.plan,
     impressions: campaigns.filter((c) => c.sponsor === s.id).reduce((n, c) => n + c.impressions, 0),
     engagement: campaigns.filter((c) => c.sponsor === s.id).reduce((n, c) => n + c.engagement, 0),
@@ -155,8 +174,16 @@ export function overview(state: State, store: string, days: number, liveOnly: bo
     seconds,
     active,
     redemptionRate: rate(redeemed, claimed),
-    previousUsers: previous.reduce((n, h) => n + h.users, 0),
+    previousUsers: previousSum('users'),
+    previous: {
+      users: previousSum('users'),
+      impressions: previousSum('impressions'),
+      claimed: previousSum('claimed'),
+      redeemed: previousSum('redeemed'),
+    },
+    today: sessions.filter((s) => dateKey(Date.parse(s.connected!)) === today).length,
     trend,
+    weekday,
     campaigns,
     stores,
     sponsors,
