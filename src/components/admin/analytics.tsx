@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Activity,
   ArrowDownRight,
@@ -25,8 +25,6 @@ import {
 } from 'lucide-react';
 import {
   Area,
-  Bar,
-  BarChart,
   AreaChart,
   CartesianGrid,
   Line,
@@ -285,32 +283,6 @@ function CampaignTable({ value }: { value: Overview }) {
     </Panel>
   );
 }
-function Funnel({ value }: { value: Overview }) {
-  const max = Math.max(...value.funnel.map((step) => step.value), 1);
-  return (
-    <Panel title="Customer conversion" description="From WiFi access to voucher redemption">
-      <div className="funnel">
-        {value.funnel.map((step, index) => (
-          <div key={step.name}>
-            <div>
-              <strong>{step.name}</strong>
-              <span>{format(step.value)}</span>
-            </div>
-            <div className="funnel-track">
-              <span
-                style={{
-                  width: (step.value / max) * 100 + '%',
-                  backgroundColor:
-                    index === value.funnel.length - 1 ? 'var(--brand-green)' : 'var(--brand-blue)',
-                }}
-              />
-            </div>
-          </div>
-        ))}
-      </div>
-    </Panel>
-  );
-}
 type TipProps = {
   active?: boolean;
   label?: string;
@@ -504,32 +476,6 @@ function AccessMix({ value }: { value: Overview }) {
     </Panel>
   );
 }
-function Busiest({ value }: { value: Overview }) {
-  const max = Math.max(...value.weekday.map((d) => d.value), 0);
-  const peak = value.weekday.find((d) => d.value === max && max > 0);
-  return (
-    <Panel
-      title="Busiest day"
-      description={
-        peak ? 'Average WiFi users by weekday, ' + peak.day + ' leads' : 'Average WiFi users by weekday'
-      }
-    >
-      {max ? (
-        <div className="week-bars" role="img" aria-label={'Busiest day is ' + peak?.day}>
-          {value.weekday.map((d) => (
-            <div key={d.day} className={d === peak ? 'is-peak' : ''}>
-              <small>{d === peak ? format(d.value) : ''}</small>
-              <span style={{ height: Math.max(6, (d.value / max) * 100) + '%' }} />
-              <em>{d.day}</em>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <Empty title="Not enough days yet" />
-      )}
-    </Panel>
-  );
-}
 function VoucherGauge({ value }: { value: Overview }) {
   const ticks = 36;
   const filled = Math.round((Math.min(value.redemptionRate, 100) / 100) * ticks);
@@ -622,103 +568,197 @@ const overviewKpis = (value: Overview): Kpi[] => [
     hint: 'Used at the cashier',
   },
 ];
-const visitorKpis = (value: Overview): Kpi[] => [
-  {
-    label: 'Total WiFi users',
-    value: value.users,
-    previous: value.previous.users,
-    hint: 'Unique visitors',
-  },
-  {
-    label: 'New connections',
-    value: value.newUsers,
-    hint: share(value.newUsers, value.users) + '% of WiFi users',
-  },
-  {
-    label: 'Returning visitors',
-    value: value.returning,
-    hint: share(value.returning, value.users) + '% came back',
-  },
-  { label: 'Avg. session duration', value: duration(value.seconds), hint: 'Completed sessions' },
-];
-function VisitorTip({ active, label, payload }: TipProps) {
-  if (!active || !payload?.length) return null;
-  const get = (key: string) => payload.find((p) => p.dataKey === key)?.value ?? 0;
-  return (
-    <div className="chart-tip">
-      <strong>{format(get('returning') + get('newUsers'))}</strong>
-      <span>users · {label}</span>
-      <span>{format(get('newUsers'))} new</span>
-      <span>{format(get('returning'))} returning</span>
-    </div>
-  );
-}
-function VisitorChart({ value }: { value: Overview }) {
-  const palette = useChartPalette();
-  const [returning, fresh] = palette.series;
-  const data = value.trend.map((row) => ({
-    label: row.label,
-    newUsers: row.newUsers,
-    returning: Math.max(0, row.users - row.newUsers),
-  }));
+function Journey({ value }: { value: Overview }) {
+  const steps = value.funnel;
+  const max = Math.max(...steps.map((step) => step.value), 1);
+  const first = steps[0]?.value ?? 0;
+  const last = steps[steps.length - 1]?.value ?? 0;
+  const endToEnd = first ? Math.round((last / first) * 1000) / 10 : 0;
   return (
     <Panel
-      className="trend-panel"
-      title="New and returning visitors"
-      description="Daily WiFi users split by first visit"
+      className="journey-panel"
+      title="Visitor journey"
+      description="From WiFi connection to a voucher used at the cashier. Percentages show who continued from the step before."
       action={
-        <div className="chart-legend">
-          <Legend color={returning}>Returning</Legend>
-          <Legend color={fresh}>New</Legend>
+        <div className="journey-total">
+          <strong>{endToEnd}%</strong>
+          <span>connected to redeemed</span>
         </div>
       }
     >
-      <div className="trend-summary">
-        <strong>{share(value.returning, value.users)}%</strong>
-        <span>of WiFi users came back in this period</span>
-      </div>
-      {data.some((row) => row.newUsers + row.returning > 0) ? (
-        <div className="line-chart" aria-label="Daily new and returning visitors">
-          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-            <BarChart
-              data={data}
-              margin={{ top: 12, right: 16, left: 0, bottom: 0 }}
-              barCategoryGap="24%"
-            >
-              <CartesianGrid stroke={palette.grid} vertical={false} />
-              <XAxis
-                dataKey="label"
-                axisLine={false}
-                tickLine={false}
-                tickMargin={12}
-                minTickGap={28}
-                tick={{ fontSize: 12, fill: palette.label }}
-              />
-              <YAxis
-                width={46}
-                axisLine={false}
-                tickLine={false}
-                tickMargin={8}
-                tick={{ fontSize: 12, fill: palette.label }}
-                tickFormatter={(n) => (n >= 1000 ? n / 1000 + 'k' : String(n))}
-                allowDecimals={false}
-              />
-              <Tooltip content={<VisitorTip />} cursor={{ fill: palette.grid, opacity: 0.6 }} />
-              <Bar dataKey="returning" stackId="visitors" fill={returning} isAnimationActive={false} />
-              <Bar
-                dataKey="newUsers"
-                stackId="visitors"
-                fill={fresh}
-                radius={[3, 3, 0, 0]}
-                isAnimationActive={false}
-              />
-            </BarChart>
-          </ResponsiveContainer>
+      <ol className="journey">
+        {steps.map((step, index) => (
+          <li key={step.name} className={index === steps.length - 1 ? 'is-last' : ''}>
+            <div>
+              <span>{step.name}</span>
+              {index > 0 && (
+                <em
+                  className="journey-rate"
+                  title={
+                    step.value > steps[index - 1].value
+                      ? 'More than the step before, one visitor can count more than once'
+                      : undefined
+                  }
+                >
+                  {step.value > steps[index - 1].value
+                    ? '100%+'
+                    : share(step.value, steps[index - 1].value) + '%'}
+                </em>
+              )}
+            </div>
+            <strong>{format(step.value)}</strong>
+            <div className="journey-track">
+              <span style={{ '--size': step.value / max } as CSSProperties} />
+            </div>
+          </li>
+        ))}
+      </ol>
+    </Panel>
+  );
+}
+const dayMs = 86400000;
+const plural: Record<string, string> = {
+  Mon: 'Mondays',
+  Tue: 'Tuesdays',
+  Wed: 'Wednesdays',
+  Thu: 'Thursdays',
+  Fri: 'Fridays',
+  Sat: 'Saturdays',
+  Sun: 'Sundays',
+};
+const compact = (n: number) => (n >= 1000 ? Math.round(n / 100) / 10 + 'k' : String(n));
+const utcDay = new Intl.DateTimeFormat('en', { timeZone: 'UTC', month: 'short', day: 'numeric' });
+function Heatmap({ value }: { value: Overview }) {
+  const days = value.trend;
+  const users = new Map(days.map((day) => [day.date, day.users]));
+  const positive = days.map((day) => day.users).filter((n) => n > 0);
+  const low = Math.min(...positive);
+  const high = Math.max(...positive);
+  const level = (n: number) =>
+    n <= 0 ? 0 : high === low ? 4 : 1 + Math.min(3, Math.floor(((n - low) / (high - low)) * 4));
+  const peakValue = Math.max(...value.weekday.map((d) => d.value), 0);
+  const peak = value.weekday.find((d) => d.value === peakValue && peakValue > 0);
+  // Weekdays the range never reaches get a blank average instead of a misleading 0.
+  const seen = new Set(days.map((day) => (new Date(day.date).getUTCDay() + 6) % 7));
+  const weeks: { start: number; cells: { key: string; users?: number }[] }[] = [];
+  if (days.length) {
+    const first = Date.parse(days[0].date);
+    const last = Date.parse(days[days.length - 1].date);
+    for (
+      let start = first - ((new Date(first).getUTCDay() + 6) % 7) * dayMs;
+      start <= last;
+      start += 7 * dayMs
+    )
+      weeks.push({
+        start,
+        cells: Array.from({ length: 7 }, (_, i) => {
+          const key = new Date(start + i * dayMs).toISOString().slice(0, 10);
+          return { key, users: users.get(key) };
+        }),
+      });
+  }
+  return (
+    <Panel
+      className="heatmap-panel"
+      title="When visitors come"
+      description={
+        peak
+          ? plural[peak.day] + ' are busiest, averaging ' + format(peak.value) + ' WiFi users'
+          : 'Daily WiFi users by week'
+      }
+    >
+      {positive.length ? (
+        <>
+          <div
+            className="heatmap"
+            role="table"
+            aria-label="Daily WiFi users by week"
+            style={{ gridTemplateRows: 'auto repeat(' + weeks.length + ', minmax(32px, 72px)) auto' }}
+          >
+            <div className="heatmap-row heatmap-head" role="row">
+              <em role="columnheader">Week of</em>
+              {value.weekday.map((d) => (
+                <span key={d.day} role="columnheader" className={d === peak ? 'is-peak' : ''}>
+                  {d.day}
+                </span>
+              ))}
+            </div>
+            {weeks.map((week) => (
+              <div className="heatmap-row" role="row" key={week.start}>
+                <em role="rowheader">{utcDay.format(new Date(week.start))}</em>
+                {week.cells.map((cell) =>
+                  cell.users === undefined ? (
+                    <span key={cell.key} role="cell" className="heat heat-out" />
+                  ) : (
+                    <span
+                      key={cell.key}
+                      role="cell"
+                      className={'heat heat-' + level(cell.users)}
+                      title={
+                        utcDay.format(new Date(cell.key)) + ': ' + format(cell.users) + ' WiFi users'
+                      }
+                    >
+                      {cell.users > 0 && compact(cell.users)}
+                    </span>
+                  ),
+                )}
+              </div>
+            ))}
+            <div className="heatmap-row heatmap-avg" role="row">
+              <em role="rowheader">Average</em>
+              {value.weekday.map((d, index) => (
+                <span key={d.day} role="cell" className={d === peak ? 'is-peak' : ''}>
+                  {seen.has(index) ? compact(d.value) : ''}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div className="heatmap-legend" aria-hidden="true">
+            Fewer
+            {[1, 2, 3, 4].map((n) => (
+              <i key={n} className={'heat-' + n} />
+            ))}
+            More
+          </div>
+        </>
+      ) : (
+        <Empty title="Not enough days yet">Try a wider date range or open a customer portal.</Empty>
+      )}
+    </Panel>
+  );
+}
+function Loyalty({ value }: { value: Overview }) {
+  const palette = useChartPalette();
+  const [returning, fresh] = palette.series;
+  const items = [
+    { name: 'Returning', value: value.returning, color: returning },
+    { name: 'New', value: value.newUsers, color: fresh },
+  ];
+  return (
+    <Panel title="Visitor loyalty" description={'Average session lasts ' + duration(value.seconds)}>
+      {value.users ? (
+        <div className="mix">
+          <div className="loyalty-figure">
+            <strong>{share(value.returning, value.users)}%</strong>
+            <span>of WiFi users came back in this period</span>
+          </div>
+          <div className="mix-bar" role="img" aria-label="New and returning visitor share">
+            {items.map((item) => (
+              <span key={item.name} style={{ flexGrow: item.value, backgroundColor: item.color }} />
+            ))}
+          </div>
+          <div className="mix-list">
+            {items.map((item) => (
+              <div key={item.name} style={{ borderColor: item.color }}>
+                <strong>{share(item.value, value.users)}%</strong>
+                <span>{item.name}</span>
+                <small>{format(item.value)}</small>
+              </div>
+            ))}
+          </div>
         </div>
       ) : (
-        <Empty title="No WiFi activity in this view">
-          Try a wider date range or open a customer portal.
-        </Empty>
+        <Empty title="No visitors yet" />
       )}
     </Panel>
   );
@@ -1160,18 +1200,15 @@ export function Analytics({ mode = 'overview' }: { mode?: string }) {
         <>
           {mode === 'analytics' ? (
             <>
-              <Kpis items={visitorKpis(value)} />
+              <Journey value={value} />
               <div className="overview-grid">
-                <VisitorChart value={value} />
+                <Heatmap value={value} />
                 <div className="overview-side">
                   <AccessMix value={value} />
-                  <Busiest value={value} />
+                  <Loyalty value={value} />
                 </div>
               </div>
-              <div className="overview-grid secondary-grid">
-                <Funnel value={value} />
-                <Responses value={value} canEdit={user.role === 'Admin'} />
-              </div>
+              <Responses value={value} canEdit={user.role === 'Admin'} />
             </>
           ) : mode === 'reports' ? (
             <div className="report-stack">
