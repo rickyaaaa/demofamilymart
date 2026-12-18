@@ -282,7 +282,7 @@ function Sponsors({ data, refresh }: ModuleProps) {
               <Search size={16} />
               <input
                 aria-label="Search sponsors"
-                placeholder="Search sponsors…"
+                placeholder="Search sponsors"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -527,7 +527,7 @@ function Stores({ data, refresh, id }: ModuleProps & { id?: string }) {
               <Search size={16} />
               <input
                 aria-label="Search stores"
-                placeholder="Search store name, code, or city…"
+                placeholder="Search stores"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -943,7 +943,7 @@ function Vouchers({ data, refresh }: ModuleProps) {
             <Search size={16} />
             <input
               aria-label="Search vouchers"
-              placeholder="Search voucher code or reward…"
+              placeholder="Search vouchers"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);

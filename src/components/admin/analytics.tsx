@@ -7,19 +7,22 @@ import {
   ArrowRight,
   ArrowUpRight,
   CalendarDays,
-  ChartNoAxesCombined,
   ChevronDown,
-  Clock3,
+  CirclePlay,
+  ClipboardCheck,
   Download,
+  ExternalLink,
   Eye,
-  Filter,
+  Gamepad2,
   Gift,
+  LogOut,
   MapPin,
   Radio,
+  Smartphone,
   Store,
   Ticket,
-  Users,
   Wifi,
+  type LucideIcon,
 } from 'lucide-react';
 import {
   Area,
@@ -36,6 +39,8 @@ import {
 import { Badge, Empty, ErrorState, Loading, Title } from '@/components/ui/shared';
 import { Button } from '@/components/ui/button';
 import type { Overview } from '@/lib/overview';
+import type { EventType } from '@/lib/model';
+import { useTheme } from '@/components/theme';
 import { useAdmin } from './shell';
 import { defaults, useAnalytics, type Filters } from './live';
 export const format = (value: number) => new Intl.NumberFormat('en-US').format(value);
@@ -43,7 +48,37 @@ const shortDate = (date: string) =>
   new Intl.DateTimeFormat('en', { timeZone: 'Asia/Jakarta', month: 'short', day: 'numeric' }).format(
     new Date(date),
   );
-const chartColors = ['#0074c8', '#009b55', '#209c9f', '#df9b3d'];
+const palettes = {
+  light: {
+    series: ['#0074c8', '#009b55', '#209c9f', '#df9b3d'],
+    grid: '#e8edf1',
+    label: '#5a6c7d',
+    tooltip: { backgroundColor: '#ffffff', borderColor: '#e3e8ed', color: '#14283b' },
+  },
+  dark: {
+    series: ['#4aa3e8', '#3cc287', '#3bb8bb', '#e8a64a'],
+    grid: '#243039',
+    label: '#8f9daa',
+    tooltip: { backgroundColor: '#1b2228', borderColor: '#35424d', color: '#e6ecf1' },
+  },
+};
+function useChartPalette() {
+  return palettes[useTheme().theme];
+}
+const eventIcons: Record<EventType, LucideIcon> = {
+  portal_opened: Smartphone,
+  consent_submitted: ClipboardCheck,
+  wifi_connection_simulated: Wifi,
+  campaign_impression: Eye,
+  video_started: CirclePlay,
+  video_completed: CirclePlay,
+  game_started: Gamepad2,
+  game_completed: Gamepad2,
+  social_link_clicked: ExternalLink,
+  voucher_claimed: Gift,
+  voucher_redeemed: Ticket,
+  session_ended: LogOut,
+};
 export function FilterBar({
   filters,
   setFilters,
@@ -120,45 +155,58 @@ function Legend({ color, children }: { color: string; children: ReactNode }) {
     </span>
   );
 }
-export function Feed({ value, connection }: { value: Overview; connection: string }) {
+export function Feed({
+  value,
+  connection,
+  showStatus = true,
+}: {
+  value: Overview;
+  connection: string;
+  showStatus?: boolean;
+}) {
   return (
     <Panel
       title="Live activity"
       description="Events from the current demonstration"
       action={
-        <Badge
-          tone={connection.includes('sync') || connection.includes('connected') ? 'green' : 'neutral'}
-        >
-          {connection}
-        </Badge>
+        showStatus && (
+          <Badge
+            tone={connection.includes('sync') || connection.includes('connected') ? 'green' : 'neutral'}
+          >
+            {connection}
+          </Badge>
+        )
       }
     >
       {value.feed.length === 0 ? (
         <Empty title="Waiting for demo activity">Open a store portal to see events appear here.</Empty>
       ) : (
         <ul className="activity-list">
-          {value.feed.map((event) => (
-            <li key={event.id}>
-              <span className={'feed-icon ' + (event.type.startsWith('voucher') ? 'feed-green' : '')}>
-                <Activity size={16} />
-              </span>
-              <div>
-                <strong>{event.label}</strong>
-                <small>
-                  {event.store}
-                  {event.campaign ? ' · ' + event.campaign : ''}
-                </small>
-              </div>
-              <time dateTime={event.at}>
-                {new Date(event.at).toLocaleTimeString('en-GB', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  second: '2-digit',
-                  timeZone: 'Asia/Jakarta',
-                })}
-              </time>
-            </li>
-          ))}
+          {value.feed.map((event) => {
+            const Icon = eventIcons[event.type as EventType] ?? Activity;
+            return (
+              <li key={event.id}>
+                <span className={'feed-icon ' + (event.type === 'voucher_redeemed' ? 'feed-green' : '')}>
+                  <Icon size={16} />
+                </span>
+                <div>
+                  <strong>{event.label}</strong>
+                  <small>
+                    {event.store}
+                    {event.campaign ? ' · ' + event.campaign : ''}
+                  </small>
+                </div>
+                <time dateTime={event.at}>
+                  {new Date(event.at).toLocaleTimeString('en-GB', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                    timeZone: 'Asia/Jakarta',
+                  })}
+                </time>
+              </li>
+            );
+          })}
         </ul>
       )}
     </Panel>
@@ -186,13 +234,10 @@ function CampaignTable({ value }: { value: Overview }) {
             </tr>
           </thead>
           <tbody>
-            {value.campaigns.slice(0, 5).map((c, index) => (
+            {value.campaigns.slice(0, 5).map((c) => (
               <tr key={c.id}>
                 <td>
                   <Link className="table-link" href={'/dashboard/campaigns/' + c.id}>
-                    <span className={'campaign-mini tone-' + (index % 3)}>
-                      <Gift size={15} />
-                    </span>
                     <span>
                       {c.name}
                       <small>{c.status}</small>
@@ -228,7 +273,8 @@ function Funnel({ value }: { value: Overview }) {
               <span
                 style={{
                   width: (step.value / max) * 100 + '%',
-                  backgroundColor: index < 2 ? 'var(--brand-blue)' : 'var(--brand-green)',
+                  backgroundColor:
+                    index === value.funnel.length - 1 ? 'var(--brand-green)' : 'var(--brand-blue)',
                 }}
               />
             </div>
@@ -239,6 +285,8 @@ function Funnel({ value }: { value: Overview }) {
   );
 }
 function Trend({ value }: { value: Overview }) {
+  const palette = useChartPalette();
+  const chartColors = palette.series;
   return (
     <Panel
       title="WiFi users trend"
@@ -257,38 +305,37 @@ function Trend({ value }: { value: Overview }) {
       {value.trend.some((row) => row.users > 0) ? (
         <div className="line-chart" aria-label="Daily WiFi user trend">
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-            <AreaChart data={value.trend} margin={{ top: 12, right: 18, left: 0, bottom: 0 }}>
-              <defs>
-                <linearGradient id="usersFill" x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0%" stopColor="#0074c8" stopOpacity={0.18} />
-                  <stop offset="100%" stopColor="#0074c8" stopOpacity={0.02} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid stroke="#e5edf2" vertical={false} strokeDasharray="4 4" />
+            <AreaChart data={value.trend} margin={{ top: 12, right: 16, left: 0, bottom: 0 }}>
+              <CartesianGrid stroke={palette.grid} vertical={false} />
               <XAxis
                 dataKey="label"
                 axisLine={false}
                 tickLine={false}
                 tickMargin={12}
                 minTickGap={28}
-                tick={{ fontSize: 11, fill: '#526477' }}
+                tick={{ fontSize: 12, fill: palette.label }}
               />
               <YAxis
                 width={46}
                 axisLine={false}
                 tickLine={false}
                 tickMargin={8}
-                tick={{ fontSize: 11, fill: '#526477' }}
+                tick={{ fontSize: 12, fill: palette.label }}
                 tickFormatter={(n) => (n >= 1000 ? n / 1000 + 'k' : String(n))}
                 allowDecimals={false}
               />
-              <Tooltip contentStyle={{ borderRadius: 8, borderColor: '#e0e7ed' }} />
+              <Tooltip
+                contentStyle={{ ...palette.tooltip, borderRadius: 10, fontSize: 12 }}
+                labelStyle={{ color: palette.tooltip.color, fontWeight: 600 }}
+                cursor={{ stroke: palette.grid }}
+              />
               <Area
                 type="monotone"
                 dataKey="users"
                 name="Total users"
                 stroke={chartColors[0]}
-                fill="url(#usersFill)"
+                fill={chartColors[0]}
+                fillOpacity={0.08}
                 strokeWidth={2.5}
                 isAnimationActive={false}
               />
@@ -297,7 +344,7 @@ function Trend({ value }: { value: Overview }) {
                 dataKey="newUsers"
                 name="New users"
                 stroke={chartColors[1]}
-                fill="#009b5511"
+                fillOpacity={0}
                 strokeWidth={2}
                 isAnimationActive={false}
               />
@@ -313,7 +360,10 @@ function Trend({ value }: { value: Overview }) {
   );
 }
 function Access({ value }: { value: Overview }) {
-  const total = value.access.reduce((sum, entry) => sum + entry.value, 0);
+  const palette = useChartPalette();
+  const chartColors = palette.series;
+  const entries = value.access.filter((entry) => entry.value > 0);
+  const total = entries.reduce((sum, entry) => sum + entry.value, 0);
   return (
     <Panel title="Access methods" description="How customers reached the portal">
       {total ? (
@@ -322,7 +372,7 @@ function Access({ value }: { value: Overview }) {
             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <PieChart>
                 <Pie
-                  data={value.access}
+                  data={entries}
                   dataKey="value"
                   nameKey="name"
                   innerRadius="73%"
@@ -331,21 +381,20 @@ function Access({ value }: { value: Overview }) {
                   stroke="none"
                   isAnimationActive={false}
                 >
-                  {value.access.map((entry, index) => (
+                  {entries.map((entry, index) => (
                     <Cell key={entry.name} fill={chartColors[index]} />
                   ))}
                 </Pie>
-                <Tooltip />
+                <Tooltip contentStyle={{ ...palette.tooltip, borderRadius: 10, fontSize: 12 }} />
               </PieChart>
             </ResponsiveContainer>
             <div className="donut-center">
-              <Wifi size={20} />
               <strong>{format(total)}</strong>
               <span>Connections</span>
             </div>
           </div>
           <div className="donut-legend">
-            {value.access.map((entry, index) => (
+            {entries.map((entry, index) => (
               <div key={entry.name}>
                 <Legend color={chartColors[index]}>{entry.name}</Legend>
                 <strong>{Math.round((entry.value / total) * 100)}%</strong>
@@ -363,88 +412,55 @@ function Metrics({ value }: { value: Overview }) {
   const trend = value.previousUsers
     ? Math.round(((value.users - value.previousUsers) / value.previousUsers) * 100)
     : null;
-  const metrics = [
-    {
-      label: 'Total WiFi users',
-      value: format(value.users),
-      icon: Users,
-      tone: 'blue',
-      hint: 'Unique visitors',
-      trend,
-    },
-    {
-      label: 'New connections',
-      value: format(value.newUsers),
-      icon: Wifi,
-      tone: 'green',
-      hint: 'First-time visitors',
-    },
-    {
-      label: 'Avg. session duration',
-      value: Math.floor(value.seconds / 60) + 'm ' + (value.seconds % 60) + 's',
-      icon: Clock3,
-      tone: 'violet',
-      hint: 'Completed sessions',
-    },
-    {
-      label: 'Campaign engagement',
-      value: format(value.engagement),
-      icon: ChartNoAxesCombined,
-      tone: 'amber',
-      hint: 'Games completed',
-    },
-    {
-      label: 'Ad impressions',
-      value: format(value.impressions),
-      icon: Eye,
-      tone: 'blue',
-      hint: 'Sponsored content viewed',
-    },
-    {
-      label: 'Vouchers claimed',
-      value: format(value.claimed),
-      icon: Gift,
-      tone: 'green',
-      hint: 'Rewards issued',
-    },
+  const primary = [
+    { label: 'Total WiFi users', value: format(value.users), hint: 'Unique visitors', trend },
+    { label: 'Ad impressions', value: format(value.impressions), hint: 'Sponsored content viewed' },
+    { label: 'Vouchers claimed', value: format(value.claimed), hint: 'Rewards issued' },
     {
       label: 'Vouchers redeemed',
       value: format(value.redeemed),
-      icon: Ticket,
-      tone: 'violet',
-      hint: value.redemptionRate + '% redemption rate',
-    },
-    {
-      label: 'Live active sessions',
-      value: format(value.active),
-      icon: Radio,
-      tone: 'green',
-      hint: 'Connected in last 30 minutes',
+      hint: value.redemptionRate + '% of claimed vouchers',
     },
   ];
+  const secondary = [
+    { label: 'New connections', value: format(value.newUsers), hint: 'First-time visitors' },
+    {
+      label: 'Avg. session duration',
+      value: Math.floor(value.seconds / 60) + 'm ' + (value.seconds % 60) + 's',
+      hint: 'Completed sessions',
+    },
+    { label: 'Campaign engagement', value: format(value.engagement), hint: 'Games completed' },
+    { label: 'Live active sessions', value: format(value.active), hint: 'Connected in last 30 minutes' },
+  ];
   return (
-    <div className="metrics">
-      {metrics.map(({ label, value: metric, icon: Icon, tone, hint, trend }) => (
-        <article className="metric" key={label}>
-          <div>
-            <span className={'metric-icon icon-' + tone}>
-              <Icon size={18} />
-            </span>
+    <>
+      <div className="metrics">
+        {primary.map(({ label, value: metric, hint, trend }) => (
+          <article className="metric" key={label}>
+            <div>{label}</div>
+            <strong>{metric}</strong>
+            <small>
+              {trend !== undefined && trend !== null && (
+                <span className={trend < 0 ? 'trend-down' : 'trend-up'}>
+                  {trend < 0 ? <ArrowDownRight size={14} /> : <ArrowUpRight size={14} />}
+                  {Math.abs(trend)}%
+                </span>
+              )}
+              {trend !== undefined && trend !== null ? 'vs previous period' : hint}
+            </small>
+          </article>
+        ))}
+      </div>
+      <section className="panel metric-strip" aria-label="More WiFi metrics">
+        {secondary.map(({ label, value: metric, hint }) => (
+          <div key={label}>
             <span>{label}</span>
+            <strong>{metric}</strong>
+            <small>{hint}</small>
           </div>
-          <strong>{metric}</strong>
-          <small>
-            {trend !== undefined && trend !== null && (
-              <span className={trend < 0 ? 'trend-down' : 'trend-up'}>
-                {trend < 0 ? <ArrowDownRight size={13} /> : <ArrowUpRight size={13} />} {Math.abs(trend)}
-                %
-              </span>
-            )}
-            {hint}
-          </small>
-        </article>
-      ))}
-    </div>
+        ))}
+      </section>
+    </>
   );
 }
 function exportCsv(value: Overview) {
@@ -496,7 +512,7 @@ export function Analytics({ mode = 'overview' }: { mode?: string }) {
           </Button>
         ) : (
           user.role !== 'Viewer' && (
-            <Button asChild variant="green">
+            <Button asChild>
               <Link href="/dashboard/presentation">
                 <Radio size={16} /> Present live
               </Link>
@@ -591,7 +607,7 @@ export function Analytics({ mode = 'overview' }: { mode?: string }) {
                 </table>
               </div>
             </Panel>
-            <Feed value={value} connection={connection} />
+            <Feed value={value} connection={connection} showStatus={false} />
           </div>
           <div className="overview-grid secondary-grid">
             <Panel title="Sponsor performance" description="Illustrative brands and campaign packages">
@@ -630,7 +646,8 @@ export function Analytics({ mode = 'overview' }: { mode?: string }) {
                   Returning visitors<strong>{format(value.returning)}</strong>
                 </span>
                 <span>
-                  Voucher redemption rate<strong>{value.redemptionRate}%</strong>
+                  Voucher redemption rate
+                  <strong>{value.redemptionRate}%</strong>
                 </span>
               </div>
             </Panel>

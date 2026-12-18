@@ -1,4 +1,5 @@
 'use client';
+import { ThemeScope, ThemeToggle } from '@/components/theme';
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -161,42 +162,47 @@ export function AuthForm({
   if (mode === 'login') return form;
 
   return (
-    <main className="auth-shell">
-      <aside className="auth-brand-panel">
-        <Brand light />
-        <div className="auth-graphic">
-          <Wifi size={188} strokeWidth={0.7} />
-          <span />
-          <span />
-        </div>
-        <div className="auth-brand-content">
-          <h2>
-            FamilyMart WiFi
-            <br />
-            Media Platform
-          </h2>
-          <p>
-            Manage sponsored WiFi experiences, customer engagement, and voucher redemption from one
-            workspace.
-          </p>
-          <div className="auth-points">
-            <span>
-              <Store size={17} /> Multi-store campaigns
-            </span>
-            <span>
-              <Gift size={17} /> Digital rewards
-            </span>
+    <ThemeScope>
+      <main className="auth-shell">
+        <aside className="auth-brand-panel">
+          <Brand light />
+          <div className="auth-graphic">
+            <Wifi size={188} strokeWidth={0.7} />
+            <span />
+            <span />
           </div>
-        </div>
-        <small>Unofficial concept demonstration</small>
-      </aside>
-      <section className="auth-entry">
-        <Link className="back-link" href="/">
-          <ArrowLeft size={16} /> Demo home
-        </Link>
-        {form}
-        <span className="auth-entry-foot">FamilyMart WiFi Media · Unofficial demo</span>
-      </section>
-    </main>
+          <div className="auth-brand-content">
+            <h2>
+              FamilyMart WiFi
+              <br />
+              Media Platform
+            </h2>
+            <p>
+              Manage sponsored WiFi experiences, customer engagement, and voucher redemption from one
+              workspace.
+            </p>
+            <div className="auth-points">
+              <span>
+                <Store size={17} /> Multi-store campaigns
+              </span>
+              <span>
+                <Gift size={17} /> Digital rewards
+              </span>
+            </div>
+          </div>
+          <small>Unofficial concept demonstration</small>
+        </aside>
+        <section className="auth-entry">
+          <div className="auth-entry-top">
+            <Link className="back-link" href="/">
+              <ArrowLeft size={16} /> Demo home
+            </Link>
+            <ThemeToggle />
+          </div>
+          {form}
+          <span className="auth-entry-foot">FamilyMart WiFi Media · Unofficial demo</span>
+        </section>
+      </main>
+    </ThemeScope>
   );
 }

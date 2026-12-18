@@ -3,6 +3,16 @@ const dayMs = 86400000;
 const rate = (numerator: number, denominator: number) =>
   denominator ? Math.round((numerator / denominator) * 1000) / 10 : 0;
 
+// Synthetic history is seeded relative to the day the workspace was created. Roll it forward so
+// it always ends yesterday; otherwise the trend shows empty days that read like an outage.
+function rollingHistory(history: State['history']) {
+  const latest = history.reduce((max, h) => (h.date > max ? h.date : max), '');
+  if (!latest) return history;
+  const shift = Math.round((Date.parse(dateKey(Date.now() - dayMs)) - Date.parse(latest)) / dayMs);
+  if (shift <= 0) return history;
+  return history.map((h) => ({ ...h, date: dateKey(Date.parse(h.date) + shift * dayMs) }));
+}
+
 export function overview(state: State, store: string, days: number, liveOnly: boolean) {
   const today = dateKey(Date.now());
   const since = dateKey(Date.now() - (days - 1) * dayMs);
@@ -15,12 +25,13 @@ export function overview(state: State, store: string, days: number, liveOnly: bo
   const sessions = state.sessions.filter(
     (s) => s.connected && match(s.store) && dateKey(Date.parse(s.connected)) >= since,
   );
+  const rolled = liveOnly ? [] : rollingHistory(state.history);
   const sample = liveOnly
     ? []
-    : state.history.filter((h) => match(h.store) && h.date >= since && h.date <= today);
+    : rolled.filter((h) => match(h.store) && h.date >= since && h.date <= today);
   const previous = liveOnly
     ? []
-    : state.history.filter(
+    : rolled.filter(
         (h) =>
           match(h.store) && h.date < since && h.date >= dateKey(Date.now() - (2 * days - 1) * dayMs),
       );

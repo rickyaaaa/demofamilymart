@@ -203,7 +203,7 @@ export function Campaigns({
               <Search size={17} />
               <input
                 aria-label="Search campaigns"
-                placeholder="Search campaigns…"
+                placeholder="Search campaigns"
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);

@@ -28,17 +28,18 @@ import { Dialog } from 'radix-ui';
 import { Badge, Brand } from '@/components/ui/shared';
 import { Button } from '@/components/ui/button';
 import { request } from '@/lib/client';
+import { ThemeChoice, ThemeScope, ThemeToggle } from '@/components/theme';
 import type { Profile, Store as StoreType } from '@/lib/model';
 
 const nav = [
   { title: 'Overview', slug: '', icon: LayoutDashboard },
-  { title: 'User Analytics', slug: 'analytics', icon: ChartNoAxesCombined },
+  { title: 'User analytics', slug: 'analytics', icon: ChartNoAxesCombined },
   { title: 'Campaigns', slug: 'campaigns', icon: Megaphone },
   { title: 'Sponsors', slug: 'sponsors', icon: Users },
-  { title: 'Content Management', slug: 'content', icon: FileImage },
-  { title: 'Game Management', slug: 'games', icon: Gamepad2 },
+  { title: 'Content management', slug: 'content', icon: FileImage },
+  { title: 'Game management', slug: 'games', icon: Gamepad2 },
   { title: 'Vouchers', slug: 'vouchers', icon: Ticket },
-  { title: 'Store Locations', slug: 'stores', icon: Store },
+  { title: 'Store locations', slug: 'stores', icon: Store },
   { title: 'Reports', slug: 'reports', icon: FileText },
   { title: 'Settings', slug: 'settings', icon: Settings },
 ];
@@ -113,139 +114,140 @@ export function Shell({ user, stores, hosted, origin, children }: Context & { ch
     }
   }
   return (
-    <AdminContext.Provider value={{ user, stores, hosted, origin }}>
-      <div className={'admin-shell ' + (collapsed ? 'sidebar-collapsed' : '')}>
-        <aside className="sidebar">
-          <div className="sidebar-brand">
-            <Brand compact={collapsed} />
-          </div>
-          <div className="sidebar-navigation">{links(collapsed)}</div>
-          <div className="sidebar-end">
-            {!collapsed && (
-              <div className="sidebar-env">
-                <span className="workspace-symbol">
-                  <Store size={17} />
-                </span>
-                <div>
+    <ThemeScope>
+      <AdminContext.Provider value={{ user, stores, hosted, origin }}>
+        <div className={'admin-shell ' + (collapsed ? 'sidebar-collapsed' : '')}>
+          <aside className="sidebar">
+            <div className="sidebar-brand">
+              <Brand compact={collapsed} />
+            </div>
+            <div className="sidebar-navigation">{links(collapsed)}</div>
+            <div className="sidebar-end">
+              {!collapsed && (
+                <div className="sidebar-env">
                   <strong>Demo workspace</strong>
                   <small>{hosted ? 'MySQL environment' : 'Local environment'}</small>
                 </div>
-              </div>
-            )}
-            <button
-              className="collapse-control"
-              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              onClick={() => setCollapsed(!collapsed)}
-            >
-              {collapsed ? (
-                <ChevronRight size={17} />
-              ) : (
-                <>
-                  <PanelLeftClose size={17} />
-                  <span>Collapse sidebar</span>
-                </>
               )}
-            </button>
-          </div>
-        </aside>
-        <div className="admin-main">
-          <header className="admin-top">
-            <div className="breadcrumb">
-              <Button
-                size="icon"
-                variant="ghost"
-                className="mobile-menu"
-                onClick={() => setDrawer(true)}
-                aria-label="Open navigation"
+              <button
+                className="collapse-control"
+                aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                onClick={() => setCollapsed(!collapsed)}
               >
-                <Menu size={22} />
-              </Button>
-              <Link href="/">Workspace</Link>
-              <ChevronRight size={13} />
-              <strong>{name}</strong>
+                {collapsed ? (
+                  <ChevronRight size={17} />
+                ) : (
+                  <>
+                    <PanelLeftClose size={17} />
+                    <span>Collapse sidebar</span>
+                  </>
+                )}
+              </button>
             </div>
-            <div className="top-actions">
-              <div className="top-popover">
+          </aside>
+          <div className="admin-main">
+            <header className="admin-top">
+              <div className="breadcrumb">
                 <Button
                   size="icon"
                   variant="ghost"
-                  aria-label="Notifications"
-                  aria-expanded={menu === 'notification'}
-                  onClick={() => setMenu(menu === 'notification' ? null : 'notification')}
+                  className="mobile-menu"
+                  onClick={() => setDrawer(true)}
+                  aria-label="Open navigation"
                 >
-                  <Bell size={19} />
+                  <Menu size={22} />
                 </Button>
-                {menu === 'notification' && (
-                  <div className="top-menu">
-                    <strong>Notifications</strong>
-                    <p>Activity appears in the live feed as customers interact with the portal.</p>
-                    <Link
-                      href={user.role === 'Viewer' ? '/dashboard/analytics' : '/dashboard/presentation'}
-                    >
-                      {user.role === 'Viewer' ? 'Open user analytics' : 'Open live presentation'}{' '}
-                      <ChevronRight size={15} />
-                    </Link>
-                  </div>
-                )}
+                <Link href="/">Workspace</Link>
+                <ChevronRight size={13} />
+                <strong>{name}</strong>
               </div>
-              <span className="top-divider" />
-              <div className="top-popover">
-                <button
-                  className="top-profile"
-                  aria-label="Account menu"
-                  aria-expanded={menu === 'profile'}
-                  onClick={() => setMenu(menu === 'profile' ? null : 'profile')}
-                >
-                  <span className="avatar">
-                    {user.name
-                      .split(' ')
-                      .map((s) => s[0])
-                      .slice(0, 2)
-                      .join('')}
-                  </span>
-                  <span>
-                    <strong>{user.name}</strong>
-                    <small>{user.role}</small>
-                  </span>
-                  <ChevronDown size={16} />
-                </button>
-                {menu === 'profile' && (
-                  <div className="top-menu">
-                    <strong>{user.name}</strong>
-                    <p>{user.email}</p>
-                    {user.role !== 'Viewer' && (
-                      <Link href="/dashboard/settings">
-                        <Settings size={16} /> Workspace settings
+              <div className="top-actions">
+                <ThemeToggle />
+                <div className="top-popover">
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label="Notifications"
+                    aria-expanded={menu === 'notification'}
+                    onClick={() => setMenu(menu === 'notification' ? null : 'notification')}
+                  >
+                    <Bell size={19} />
+                  </Button>
+                  {menu === 'notification' && (
+                    <div className="top-menu">
+                      <strong>Notifications</strong>
+                      <p>Activity appears in the live feed as customers interact with the portal.</p>
+                      <Link
+                        href={
+                          user.role === 'Viewer' ? '/dashboard/analytics' : '/dashboard/presentation'
+                        }
+                      >
+                        {user.role === 'Viewer' ? 'Open user analytics' : 'Open live presentation'}{' '}
+                        <ChevronRight size={15} />
                       </Link>
-                    )}
-                    <button onClick={signOut} disabled={busy}>
-                      <LogOut size={16} />
-                      {busy ? 'Signing out…' : 'Sign out'}
-                    </button>
-                    {signOutError && <p role="alert">{signOutError}</p>}
-                  </div>
-                )}
+                    </div>
+                  )}
+                </div>
+                <span className="top-divider" />
+                <div className="top-popover">
+                  <button
+                    className="top-profile"
+                    aria-label="Account menu"
+                    aria-expanded={menu === 'profile'}
+                    onClick={() => setMenu(menu === 'profile' ? null : 'profile')}
+                  >
+                    <span className="avatar">
+                      {user.name
+                        .split(' ')
+                        .map((s) => s[0])
+                        .slice(0, 2)
+                        .join('')}
+                    </span>
+                    <span>
+                      <strong>{user.name}</strong>
+                      <small>{user.role}</small>
+                    </span>
+                    <ChevronDown size={16} />
+                  </button>
+                  {menu === 'profile' && (
+                    <div className="top-menu">
+                      <strong>{user.name}</strong>
+                      <p>{user.email}</p>
+                      <ThemeChoice />
+                      {user.role !== 'Viewer' && (
+                        <Link href="/dashboard/settings">
+                          <Settings size={16} /> Workspace settings
+                        </Link>
+                      )}
+                      <button onClick={signOut} disabled={busy}>
+                        <LogOut size={16} />
+                        {busy ? 'Signing out…' : 'Sign out'}
+                      </button>
+                      {signOutError && <p role="alert">{signOutError}</p>}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          </header>
-          <main className="admin-content">{children}</main>
+            </header>
+            <main className="admin-content">{children}</main>
+          </div>
         </div>
-      </div>
-      <Dialog.Root open={drawer} onOpenChange={setDrawer}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="dialog-overlay" />
-          <Dialog.Content className="mobile-drawer" aria-describedby={undefined}>
-            <Dialog.Title className="sr-only">Navigation</Dialog.Title>
-            <div className="drawer-heading">
-              <Brand />
-              <Dialog.Close aria-label="Close navigation">
-                <X size={21} />
-              </Dialog.Close>
-            </div>
-            {links()}
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
-    </AdminContext.Provider>
+        <Dialog.Root open={drawer} onOpenChange={setDrawer}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="dialog-overlay" />
+            <Dialog.Content className="mobile-drawer" aria-describedby={undefined}>
+              <Dialog.Title className="sr-only">Navigation</Dialog.Title>
+              <div className="drawer-heading">
+                <Brand />
+                <Dialog.Close aria-label="Close navigation">
+                  <X size={21} />
+                </Dialog.Close>
+              </div>
+              {links()}
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </AdminContext.Provider>
+    </ThemeScope>
   );
 }
