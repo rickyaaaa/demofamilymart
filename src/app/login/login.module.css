@@ -115,7 +115,7 @@
   aspect-ratio: 16 / 8;
   border: 1px solid var(--border);
   border-radius: 16px;
-  object-position: center 60%;
+  object-position: center 78%;
   background: var(--blue-tint);
 }
 
@@ -175,7 +175,7 @@
   .photo {
     height: clamp(120px, 34vw, 172px);
     border-radius: 12px;
-    object-position: center 56%;
+    object-position: center 68%;
   }
 
   .formSlot > :global(.auth-form-wrap) {

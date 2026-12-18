@@ -48,12 +48,12 @@ export default async function Login() {
           </div>
           <img
             className={styles.photo}
-            src="/creative/familymart-storefront-768.webp"
-            srcSet="/creative/familymart-storefront-768.webp 768w, /creative/familymart-storefront-1536.webp 1536w"
+            src="/creative/familymart-storefront-front-768.webp"
+            srcSet="/creative/familymart-storefront-front-768.webp 768w, /creative/familymart-storefront-front-1200.webp 1200w"
             sizes="(max-width: 600px) calc(100vw - 32px), (max-width: 820px) 480px, (max-width: 1250px) 55vw, 704px"
-            width={1536}
-            height={1024}
-            alt="Illustrative FamilyMart storefront with a blue and green sign and glass entrance"
+            width={1200}
+            height={800}
+            alt="FamilyMart storefront in Indonesia with its green and blue sign above the entrance"
             fetchPriority="high"
           />
         </div>

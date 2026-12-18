@@ -46,7 +46,7 @@ function localAccounts() {
   });
 }
 export function demoAdminLoginAlias() {
-  return hosted ? process.env.DEMO_ADMIN_LOGIN_ALIAS?.trim().toLowerCase() : undefined;
+  return process.env.DEMO_ADMIN_LOGIN_ALIAS?.trim().toLowerCase();
 }
 export function resolveLoginEmail(identifier: string) {
   const normalized = identifier.trim().toLowerCase();
@@ -107,7 +107,13 @@ export async function login(email: string, password: string, remember: boolean) 
   const matches = account?.hash
     ? hashed
     : Boolean(account?.demoPassword && safeEqual(account.demoPassword, password));
-  if (!account || !matches) throw new Problem('Email or password is incorrect.', 401);
+  if (!account || !matches)
+    throw new Problem(
+      demoAdminLoginAlias()
+        ? 'Username or password is incorrect.'
+        : 'Email or password is incorrect.',
+      401,
+    );
   const duration = remember ? 2592000 : 43200;
   const token = account.id + '.' + (Date.now() + duration * 1000);
   (await cookies()).set(sessionCookie, token + '.' + digest(token + '.' + stamp(account)), {

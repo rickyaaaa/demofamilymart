@@ -88,13 +88,13 @@ export function AuthForm({
       ) : (
         <form className="stack" onSubmit={submit}>
           {mode !== 'reset' && (
-            <Field label={acceptsUsername ? 'Email address or username' : 'Email address'}>
+            <Field label={acceptsUsername ? 'Username' : 'Email address'}>
               <input
                 type={acceptsUsername ? 'text' : 'email'}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 autoComplete={mode === 'login' ? 'username' : 'email'}
-                placeholder={acceptsUsername ? 'Email address or username' : 'you@company.com'}
+                placeholder={acceptsUsername ? undefined : 'you@company.com'}
                 required
               />
             </Field>
