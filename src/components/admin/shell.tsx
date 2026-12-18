@@ -53,7 +53,8 @@ export function useAdmin() {
 
 export function Shell({ user, stores, hosted, origin, children }: Context & { children: ReactNode }) {
   const path = usePathname();
-  const slug = path.split('/')[2] ?? '';
+  // /dashboard and /dashboard/overview are the same page.
+  const slug = (path.split('/')[2] ?? '').replace(/^overview$/, '');
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);

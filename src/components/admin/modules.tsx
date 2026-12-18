@@ -1318,66 +1318,6 @@ function SurveyEditor({
   );
 }
 
-type Count = { label: string; value: number };
-function Bars({ title, items, total }: { title: string; items: Count[]; total: number }) {
-  if (!items.length) return null;
-  return (
-    <div className="response-group">
-      <h3>{title}</h3>
-      {items.map((item) => (
-        <div key={item.label}>
-          <div>
-            <span>{item.label}</span>
-            <span>{total ? Math.round((item.value / total) * 100) : 0}%</span>
-          </div>
-          <div className="funnel-track">
-            <span style={{ width: (total ? (item.value / total) * 100 : 0) + '%' }} />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-function Responses({ value, access }: { value: Workspace['responses']; access: PortalAccess }) {
-  const showSurvey = access.methods.includes('survey') && value.survey.length > 0;
-  const showProfile = access.methods.includes('profile');
-  if (!showSurvey && !showProfile) return null;
-  const answers = Math.max(0, ...value.survey.map((q) => q.total));
-  return (
-    <section className="panel padded stack">
-      <div>
-        <h2>Visitor responses</h2>
-        <p>
-          {format(answers)} survey {answers === 1 ? 'response' : 'responses'} and{' '}
-          {format(value.profile.total)} {value.profile.total === 1 ? 'profile' : 'profiles'} from live
-          sessions
-        </p>
-      </div>
-      {showSurvey &&
-        value.survey.map((question) => (
-          <Bars
-            key={question.question}
-            title={question.question}
-            items={question.options}
-            total={question.total}
-          />
-        ))}
-      {showProfile &&
-        (value.profile.total ? (
-          <div className="response-grid">
-            <Bars title="Gender" items={value.profile.gender} total={value.profile.total} />
-            <Bars title="Age group" items={value.profile.age} total={value.profile.total} />
-            <Bars title="Top cities" items={value.profile.city} total={value.profile.total} />
-          </div>
-        ) : (
-          <p className="muted-text">
-            No profiles yet. Segments appear after the first visitor signs in.
-          </p>
-        ))}
-    </section>
-  );
-}
-
 function Preferences({ data, refresh }: ModuleProps) {
   const { user, hosted } = useAdmin();
   const [setting, setSetting] = useState<Settings>(data.settings);
@@ -1538,7 +1478,7 @@ function Preferences({ data, refresh }: ModuleProps) {
                   <h2>Survey questions</h2>
                   <p>
                     Visitors answer every question before they connect. Up to 3 questions with 2 to 5
-                    answers each.
+                    answers each. Results appear in User analytics.
                   </p>
                 </div>
                 <fieldset disabled={!editable || busy}>
@@ -1552,8 +1492,8 @@ function Preferences({ data, refresh }: ModuleProps) {
                 <div>
                   <h2>Profile form</h2>
                   <p>
-                    Pick the fields visitors fill in. Reports keep only gender, age group and city. Name,
-                    email and phone are never stored.
+                    Pick the fields visitors fill in. User analytics shows only gender, age group and
+                    city. Name, email and phone are never stored.
                   </p>
                 </div>
                 <fieldset className="profile-fields" disabled={!editable || busy}>
@@ -1624,7 +1564,6 @@ function Preferences({ data, refresh }: ModuleProps) {
               </Field>
             </section>
           </form>
-          <Responses value={data.responses} access={data.settings.access ?? defaultAccess} />
           {editable && (
             <section className="panel padded">
               <h2>Administrative audit log</h2>

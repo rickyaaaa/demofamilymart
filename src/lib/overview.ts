@@ -121,6 +121,10 @@ export function overview(state: State, store: string, days: number, liveOnly: bo
       const engagements =
         history.reduce((n, h) => n + h.engagement, 0) +
         cs.filter((e) => e.type === 'game_completed').length;
+      const count = (type: 'voucher_claimed' | 'voucher_redeemed') =>
+        cs.filter((e) => e.type === type).length;
+      const claimedHere = history.reduce((n, h) => n + h.claimed, 0) + count('voucher_claimed');
+      const redeemedHere = history.reduce((n, h) => n + h.redeemed, 0) + count('voucher_redeemed');
       return {
         id: c.id,
         name: c.name,
@@ -131,37 +135,64 @@ export function overview(state: State, store: string, days: number, liveOnly: bo
         impressions: campaignImpressions,
         engagement: engagements,
         rate: rate(engagements, campaignImpressions),
+        claimed: claimedHere,
+        redeemed: redeemedHere,
       };
     })
     .sort((a, b) => b.impressions - a.impressions);
   const stores = state.stores
     .filter((s) => match(s.id))
-    .map((s) => ({
+    .map((s) => {
+      const rows = sample.filter((h) => h.store === s.id);
+      const sum = (key: 'users' | 'impressions' | 'claimed' | 'redeemed') =>
+        rows.reduce((n, h) => n + h[key], 0);
+      const live = (type: keyof typeof eventNames) =>
+        events.filter((e) => e.type === type && e.store === s.id).length;
+      const claimedHere = sum('claimed') + live('voucher_claimed');
+      const redeemedHere = sum('redeemed') + live('voucher_redeemed');
+      return {
+        id: s.id,
+        name: s.name,
+        code: s.code,
+        status: s.status,
+        campaign: activeCampaign.find((c) => c.store === s.id)?.campaign,
+        users: sum('users') + sessions.filter((c) => c.store === s.id).length,
+        previousUsers: previous.filter((h) => h.store === s.id).reduce((n, h) => n + h.users, 0),
+        impressions: sum('impressions') + live('campaign_impression'),
+        claimed: claimedHere,
+        redeemed: redeemedHere,
+        redemptionRate: rate(redeemedHere, claimedHere),
+      };
+    })
+    .sort((a, b) => b.users - a.users);
+  const sponsors = state.sponsors.map((s) => {
+    const own = campaigns.filter((c) => c.sponsor === s.id);
+    const sponsorImpressions = own.reduce((n, c) => n + c.impressions, 0);
+    const sponsorEngagement = own.reduce((n, c) => n + c.engagement, 0);
+    return {
       id: s.id,
       name: s.name,
-      code: s.code,
-      status: s.status,
-      campaign: activeCampaign.find((c) => c.store === s.id)?.campaign,
-      users:
-        sample.filter((h) => h.store === s.id).reduce((n, h) => n + h.users, 0) +
-        sessions.filter((c) => c.store === s.id).length,
-      redeemed:
-        sample.filter((h) => h.store === s.id).reduce((n, h) => n + h.redeemed, 0) +
-        events.filter((e) => e.type === 'voucher_redeemed' && e.store === s.id).length,
-    }))
-    .sort((a, b) => b.users - a.users);
-  const sponsors = state.sponsors.map((s) => ({
-    id: s.id,
-    name: s.name,
-    color: s.color,
-    plan: s.plan,
-    impressions: campaigns.filter((c) => c.sponsor === s.id).reduce((n, c) => n + c.impressions, 0),
-    engagement: campaigns.filter((c) => c.sponsor === s.id).reduce((n, c) => n + c.engagement, 0),
-    active: state.campaigns.filter(
-      (c) =>
-        !c.removed && c.sponsor === s.id && c.status === 'Active' && c.start <= today && c.end >= today,
-    ).length,
-  }));
+      color: s.color,
+      plan: s.plan,
+      campaigns: own.length,
+      impressions: sponsorImpressions,
+      engagement: sponsorEngagement,
+      rate: rate(sponsorEngagement, sponsorImpressions),
+      claimed: own.reduce((n, c) => n + c.claimed, 0),
+      active: state.campaigns.filter(
+        (c) =>
+          !c.removed &&
+          c.sponsor === s.id &&
+          c.status === 'Active' &&
+          c.start <= today &&
+          c.end >= today,
+      ).length,
+    };
+  });
+  const access = state.settings.access;
+  const responded = state.sessions.filter(
+    (s) => match(s.store) && dateKey(Date.parse(s.opened)) >= since,
+  );
   return {
     users,
     newUsers,
@@ -217,6 +248,11 @@ export function overview(state: State, store: string, days: number, liveOnly: bo
         store: state.stores.find((s) => s.id === e.store)?.name ?? 'Demo store',
         campaign: state.campaigns.find((c) => c.id === e.campaign)?.name ?? '',
       })),
+    responses: {
+      surveyOn: access?.methods.includes('survey') ?? false,
+      profileOn: access?.methods.includes('profile') ?? false,
+      ...responses(responded, access?.survey ?? []),
+    },
     historical: !liveOnly,
     from: since,
     to: today,
@@ -237,7 +273,6 @@ export function workspace(state: State) {
     }),
     settings: state.settings,
     audit: state.audit.slice(-40).reverse(),
-    responses: responses(state),
   };
 }
 type Count = { label: string; value: number };
@@ -247,11 +282,12 @@ const tally = (values: (string | undefined)[]): Count[] => {
   return [...counts].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
 };
 // Aggregates survey answers and coarse profile segments; no individual answers leave the server.
-function responses(state: State) {
-  const answered = state.sessions.filter((s) => s.survey?.length);
-  const profiled = state.sessions.filter((s) => s.profile);
+function responses(sessions: State['sessions'], questions: { prompt: string; options: string[] }[]) {
+  const answered = sessions.filter((s) => s.survey?.length);
+  const profiled = sessions.filter((s) => s.profile);
   return {
-    survey: (state.settings.access?.survey ?? []).map((question) => {
+    answered: answered.length,
+    questions: questions.map((question) => {
       const answers = answered.flatMap(
         (s) =>
           s.survey?.filter((item) => item.question === question.prompt).map((item) => item.answer) ?? [],

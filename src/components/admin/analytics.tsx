@@ -25,6 +25,8 @@ import {
 } from 'lucide-react';
 import {
   Area,
+  Bar,
+  BarChart,
   AreaChart,
   CartesianGrid,
   Line,
@@ -569,104 +571,432 @@ function VoucherGauge({ value }: { value: Overview }) {
     </Panel>
   );
 }
-function Metrics({ value }: { value: Overview }) {
-  const primary = [
-    {
-      label: 'Total WiFi users',
-      value: value.users,
-      previous: value.previous.users,
-      hint: 'Unique visitors',
-    },
-    {
-      label: 'Ad impressions',
-      value: value.impressions,
-      previous: value.previous.impressions,
-      hint: 'Sponsored content viewed',
-    },
-    {
-      label: 'Vouchers claimed',
-      value: value.claimed,
-      previous: value.previous.claimed,
-      hint: 'Rewards issued',
-    },
-    {
-      label: 'Vouchers redeemed',
-      value: value.redeemed,
-      previous: value.previous.redeemed,
-      hint: 'Used at the cashier',
-    },
-  ];
-  const secondary = [
-    { label: 'New connections', value: format(value.newUsers), hint: 'First-time visitors' },
-    { label: 'Returning visitors', value: format(value.returning), hint: 'Came back in this period' },
-    {
-      label: 'Avg. session duration',
-      value: Math.floor(value.seconds / 60) + 'm ' + (value.seconds % 60) + 's',
-      hint: 'Completed sessions',
-    },
-    { label: 'Campaign engagement', value: format(value.engagement), hint: 'Games completed' },
-  ];
+type Kpi = { label: string; value: number | string; previous?: number; hint: string };
+const share = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0);
+const duration = (seconds: number) => Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's';
+function Kpis({ items }: { items: Kpi[] }) {
   return (
-    <>
-      <div className="metrics">
-        {primary.map((metric) => (
-          <article className="metric" key={metric.label}>
-            <div>{metric.label}</div>
-            <strong>{format(metric.value)}</strong>
-            <small>
-              {metric.previous ? (
-                <>
-                  <Delta current={metric.value} previous={metric.previous} />
-                  vs previous period
-                </>
-              ) : (
-                metric.hint
-              )}
-            </small>
-          </article>
-        ))}
-      </div>
-      <section className="panel metric-strip" aria-label="More WiFi metrics">
-        {secondary.map(({ label, value: metric, hint }) => (
-          <div key={label}>
-            <span>{label}</span>
-            <strong>{metric}</strong>
-            <small>{hint}</small>
-          </div>
-        ))}
-      </section>
-    </>
+    <div className="metrics">
+      {items.map((metric) => (
+        <article className="metric" key={metric.label}>
+          <div>{metric.label}</div>
+          <strong>{typeof metric.value === 'number' ? format(metric.value) : metric.value}</strong>
+          <small>
+            {metric.previous && typeof metric.value === 'number' ? (
+              <>
+                <Delta current={metric.value} previous={metric.previous} />
+                vs previous period
+              </>
+            ) : (
+              metric.hint
+            )}
+          </small>
+        </article>
+      ))}
+    </div>
   );
 }
-function Sponsors({ value }: { value: Overview }) {
+const overviewKpis = (value: Overview): Kpi[] => [
+  {
+    label: 'Total WiFi users',
+    value: value.users,
+    previous: value.previous.users,
+    hint: 'Unique visitors',
+  },
+  {
+    label: 'Ad impressions',
+    value: value.impressions,
+    previous: value.previous.impressions,
+    hint: 'Sponsored content viewed',
+  },
+  {
+    label: 'Vouchers claimed',
+    value: value.claimed,
+    previous: value.previous.claimed,
+    hint: 'Rewards issued',
+  },
+  {
+    label: 'Vouchers redeemed',
+    value: value.redeemed,
+    previous: value.previous.redeemed,
+    hint: 'Used at the cashier',
+  },
+];
+const visitorKpis = (value: Overview): Kpi[] => [
+  {
+    label: 'Total WiFi users',
+    value: value.users,
+    previous: value.previous.users,
+    hint: 'Unique visitors',
+  },
+  {
+    label: 'New connections',
+    value: value.newUsers,
+    hint: share(value.newUsers, value.users) + '% of WiFi users',
+  },
+  {
+    label: 'Returning visitors',
+    value: value.returning,
+    hint: share(value.returning, value.users) + '% came back',
+  },
+  { label: 'Avg. session duration', value: duration(value.seconds), hint: 'Completed sessions' },
+];
+function VisitorTip({ active, label, payload }: TipProps) {
+  if (!active || !payload?.length) return null;
+  const get = (key: string) => payload.find((p) => p.dataKey === key)?.value ?? 0;
+  return (
+    <div className="chart-tip">
+      <strong>{format(get('returning') + get('newUsers'))}</strong>
+      <span>users · {label}</span>
+      <span>{format(get('newUsers'))} new</span>
+      <span>{format(get('returning'))} returning</span>
+    </div>
+  );
+}
+function VisitorChart({ value }: { value: Overview }) {
+  const palette = useChartPalette();
+  const [returning, fresh] = palette.series;
+  const data = value.trend.map((row) => ({
+    label: row.label,
+    newUsers: row.newUsers,
+    returning: Math.max(0, row.users - row.newUsers),
+  }));
+  return (
+    <Panel
+      className="trend-panel"
+      title="New and returning visitors"
+      description="Daily WiFi users split by first visit"
+      action={
+        <div className="chart-legend">
+          <Legend color={returning}>Returning</Legend>
+          <Legend color={fresh}>New</Legend>
+        </div>
+      }
+    >
+      <div className="trend-summary">
+        <strong>{share(value.returning, value.users)}%</strong>
+        <span>of WiFi users came back in this period</span>
+      </div>
+      {data.some((row) => row.newUsers + row.returning > 0) ? (
+        <div className="line-chart" aria-label="Daily new and returning visitors">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+            <BarChart
+              data={data}
+              margin={{ top: 12, right: 16, left: 0, bottom: 0 }}
+              barCategoryGap="24%"
+            >
+              <CartesianGrid stroke={palette.grid} vertical={false} />
+              <XAxis
+                dataKey="label"
+                axisLine={false}
+                tickLine={false}
+                tickMargin={12}
+                minTickGap={28}
+                tick={{ fontSize: 12, fill: palette.label }}
+              />
+              <YAxis
+                width={46}
+                axisLine={false}
+                tickLine={false}
+                tickMargin={8}
+                tick={{ fontSize: 12, fill: palette.label }}
+                tickFormatter={(n) => (n >= 1000 ? n / 1000 + 'k' : String(n))}
+                allowDecimals={false}
+              />
+              <Tooltip content={<VisitorTip />} cursor={{ fill: palette.grid, opacity: 0.6 }} />
+              <Bar dataKey="returning" stackId="visitors" fill={returning} isAnimationActive={false} />
+              <Bar
+                dataKey="newUsers"
+                stackId="visitors"
+                fill={fresh}
+                radius={[3, 3, 0, 0]}
+                isAnimationActive={false}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      ) : (
+        <Empty title="No WiFi activity in this view">
+          Try a wider date range or open a customer portal.
+        </Empty>
+      )}
+    </Panel>
+  );
+}
+type Count = { label: string; value: number };
+function Bars({ title, items, total }: { title: string; items: Count[]; total: number }) {
+  if (!items.length) return null;
+  return (
+    <div className="response-group">
+      <h3>{title}</h3>
+      {items.map((item) => (
+        <div key={item.label}>
+          <div>
+            <span>{item.label}</span>
+            <span>{share(item.value, total)}%</span>
+          </div>
+          <div className="funnel-track">
+            <span style={{ width: share(item.value, total) + '%' }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+function Responses({ value, canEdit }: { value: Overview; canEdit: boolean }) {
+  const r = value.responses;
+  const action = canEdit && (
+    <Link className="inline-link" href="/dashboard/settings">
+      Sign-in settings <ArrowRight size={14} />
+    </Link>
+  );
+  if (!r.surveyOn && !r.profileOn)
+    return (
+      <Panel title="Visitor responses" description="Survey answers and profile segments" action={action}>
+        <Empty title="Survey and profile sign-in are off">
+          Turn on either sign-in method to learn who your WiFi visitors are.
+        </Empty>
+      </Panel>
+    );
+  const plural = (n: number, word: string) => format(n) + ' ' + word + (n === 1 ? '' : 's');
+  return (
+    <Panel
+      title="Visitor responses"
+      description={
+        plural(r.answered, 'survey response') +
+        ' and ' +
+        plural(r.profile.total, 'profile') +
+        ' in this view'
+      }
+      action={action}
+    >
+      <div className="responses">
+        {r.surveyOn &&
+          r.questions.map((q) => (
+            <Bars key={q.question} title={q.question} items={q.options} total={q.total} />
+          ))}
+        {r.profileOn &&
+          (r.profile.total ? (
+            <div className="response-grid">
+              <Bars title="Gender" items={r.profile.gender} total={r.profile.total} />
+              <Bars title="Age group" items={r.profile.age} total={r.profile.total} />
+              <Bars title="Top cities" items={r.profile.city} total={r.profile.total} />
+            </div>
+          ) : (
+            <p className="muted-text">
+              No profiles yet. Segments appear after the first visitor signs in.
+            </p>
+          ))}
+      </div>
+    </Panel>
+  );
+}
+const none = <span className="muted-text">n/a</span>;
+function PeriodSummary({ value, days }: { value: Overview; days: number }) {
+  const p = value.previous;
+  const rows: [string, number, number][] = [
+    ['WiFi users', value.users, p.users],
+    ['Ad impressions', value.impressions, p.impressions],
+    ['Vouchers claimed', value.claimed, p.claimed],
+    ['Vouchers redeemed', value.redeemed, p.redeemed],
+  ];
+  const previousRate = p.claimed ? Math.round((p.redeemed / p.claimed) * 1000) / 10 : 0;
+  const points = Math.round((value.redemptionRate - previousRate) * 10) / 10;
+  return (
+    <Panel
+      title="Period summary"
+      description={
+        shortDate(value.from) +
+        ' to ' +
+        shortDate(value.to) +
+        ', compared with the ' +
+        days +
+        ' days before'
+      }
+    >
+      <div className="table-scroll">
+        <table className="report-table">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th className="num">This period</th>
+              <th className="num">Previous period</th>
+              <th className="num">Change</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([label, now, before]) => (
+              <tr key={label}>
+                <td className="report-strong">{label}</td>
+                <td className="num">{format(now)}</td>
+                <td className="num">{before ? format(before) : none}</td>
+                <td className="num">{before ? <Delta current={now} previous={before} /> : none}</td>
+              </tr>
+            ))}
+            <tr>
+              <td className="report-strong">Redemption rate</td>
+              <td className="num">{value.redemptionRate}%</td>
+              <td className="num">{p.claimed ? previousRate + '%' : none}</td>
+              <td className="num">
+                {p.claimed
+                  ? (points > 0 ? '+' : points < 0 ? '−' : '') + Math.abs(points) + ' pts'
+                  : none}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
+function StoreReport({ value }: { value: Overview }) {
+  return (
+    <Panel title="Stores" description="Every store in this view, busiest first">
+      <div className="table-scroll">
+        <table className="report-table">
+          <thead>
+            <tr>
+              <th>Store</th>
+              <th className="num">WiFi users</th>
+              <th className="num">Change</th>
+              <th className="num">Impressions</th>
+              <th className="num">Claimed</th>
+              <th className="num">Redeemed</th>
+              <th className="num">Redemption</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {value.stores.map((store) => (
+              <tr key={store.id}>
+                <td>
+                  <Link className="table-link" href={'/dashboard/stores/' + store.id}>
+                    <Store size={16} />
+                    <span>
+                      {store.name}
+                      <small>{store.code}</small>
+                    </span>
+                  </Link>
+                </td>
+                <td className="num">{format(store.users)}</td>
+                <td className="num">
+                  {store.previousUsers ? (
+                    <Delta current={store.users} previous={store.previousUsers} />
+                  ) : (
+                    none
+                  )}
+                </td>
+                <td className="num">{format(store.impressions)}</td>
+                <td className="num">{format(store.claimed)}</td>
+                <td className="num">{format(store.redeemed)}</td>
+                <td className="num">{store.redemptionRate}%</td>
+                <td>
+                  <Badge>{store.status}</Badge>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!value.stores.length && <Empty title="No stores" />}
+    </Panel>
+  );
+}
+function CampaignReport({ value }: { value: Overview }) {
+  // Rates on a handful of impressions (test runs) read as 100% and mislead sponsors.
+  const floor = (value.campaigns[0]?.impressions ?? 0) * 0.01;
+  return (
+    <Panel title="Campaigns" description="Every campaign, ranked by sponsored impressions">
+      <div className="table-scroll">
+        <table className="report-table">
+          <thead>
+            <tr>
+              <th>Campaign</th>
+              <th>Status</th>
+              <th className="num">Impressions</th>
+              <th className="num">Engaged</th>
+              <th className="num">Rate</th>
+              <th className="num">Claimed</th>
+              <th className="num">Redeemed</th>
+            </tr>
+          </thead>
+          <tbody>
+            {value.campaigns.map((c) => (
+              <tr key={c.id}>
+                <td>
+                  <Link className="table-link" href={'/dashboard/campaigns/' + c.id}>
+                    <GameGlyph game={c.game} />
+                    <span>
+                      {c.name}
+                      <small>{c.sponsorName}</small>
+                    </span>
+                  </Link>
+                </td>
+                <td>
+                  <Badge>{c.status}</Badge>
+                </td>
+                <td className="num">{format(c.impressions)}</td>
+                <td className="num">{format(c.engagement)}</td>
+                <td className="num">
+                  {c.impressions && c.impressions >= floor ? (
+                    c.rate + '%'
+                  ) : (
+                    <span className="muted-text">Low traffic</span>
+                  )}
+                </td>
+                <td className="num">{format(c.claimed)}</td>
+                <td className="num">{format(c.redeemed)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!value.campaigns.length && <Empty title="No campaigns" />}
+    </Panel>
+  );
+}
+function SponsorReport({ value }: { value: Overview }) {
   const total = value.sponsors.reduce((n, s) => n + s.impressions, 0);
   const sponsors = [...value.sponsors].sort((a, b) => b.impressions - a.impressions);
   return (
-    <Panel title="Sponsor performance" description="Share of sponsored impressions">
-      <ul className="sponsor-list">
-        {sponsors.map((s) => (
-          <li key={s.id}>
-            <i style={{ backgroundColor: s.color }} />
-            <div>
-              <div>
-                <strong>{s.name}</strong>
-                <span>{total ? Math.round((s.impressions / total) * 100) : 0}%</span>
-              </div>
-              <div className="funnel-track">
-                <span
-                  style={{
-                    width: (total ? (s.impressions / total) * 100 : 0) + '%',
-                    backgroundColor: s.color,
-                  }}
-                />
-              </div>
-              <small>
-                {s.plan} package · {format(s.impressions)} impressions · {format(s.engagement)} engaged
-              </small>
-            </div>
-          </li>
-        ))}
-      </ul>
+    <Panel title="Sponsors" description="Delivery per sponsor, for package reviews">
+      <div className="table-scroll">
+        <table className="report-table">
+          <thead>
+            <tr>
+              <th>Sponsor</th>
+              <th className="num">Campaigns</th>
+              <th className="num">Impressions</th>
+              <th className="num">Share</th>
+              <th className="num">Engaged</th>
+              <th className="num">Rate</th>
+              <th className="num">Vouchers claimed</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sponsors.map((s) => (
+              <tr key={s.id}>
+                <td>
+                  <span className="report-name">
+                    <i style={{ backgroundColor: s.color }} />
+                    <span>
+                      {s.name}
+                      <small>{s.plan} package</small>
+                    </span>
+                  </span>
+                </td>
+                <td className="num">{s.campaigns ? s.active + ' of ' + s.campaigns + ' live' : none}</td>
+                <td className="num">{format(s.impressions)}</td>
+                <td className="num">{share(s.impressions, total)}%</td>
+                <td className="num">{format(s.engagement)}</td>
+                <td className="num">{s.rate}%</td>
+                <td className="num">{format(s.claimed)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!value.sponsors.length && <Empty title="No sponsors" />}
     </Panel>
   );
 }
@@ -675,15 +1005,89 @@ function exportCsv(value: Overview) {
     const text = String(input);
     return '"' + (/^[=+\-@\t\r]/.test(text) ? "'" : '') + text.replaceAll('"', '""') + '"';
   };
+  const p = value.previous;
   const lines = [
-    ['Date', 'WiFi Users', 'New Users', 'Impressions'],
-    ...value.trend.map((row) => [row.date, row.users, row.newUsers, row.impressions]),
+    ['Period', value.from, value.to],
     [],
-    ['Campaign', 'Status', 'Impressions', 'Engaged', 'Engagement rate'],
-    ...value.campaigns.map((c) => [c.name, c.status, c.impressions, c.engagement, c.rate]),
+    ['Metric', 'This period', 'Previous period'],
+    ['WiFi users', value.users, p.users],
+    ['Ad impressions', value.impressions, p.impressions],
+    ['Vouchers claimed', value.claimed, p.claimed],
+    ['Vouchers redeemed', value.redeemed, p.redeemed],
     [],
-    ['Store', 'Connections', 'Redemptions'],
-    ...value.stores.map((s) => [s.name, s.users, s.redeemed]),
+    ['Date', 'WiFi users', 'New users', 'Returning', 'Impressions'],
+    ...value.trend.map((row) => [
+      row.date,
+      row.users,
+      row.newUsers,
+      Math.max(0, row.users - row.newUsers),
+      row.impressions,
+    ]),
+    [],
+    [
+      'Store',
+      'Code',
+      'WiFi users',
+      'Previous period',
+      'Impressions',
+      'Claimed',
+      'Redeemed',
+      'Redemption rate %',
+      'Status',
+    ],
+    ...value.stores.map((s) => [
+      s.name,
+      s.code,
+      s.users,
+      s.previousUsers,
+      s.impressions,
+      s.claimed,
+      s.redeemed,
+      s.redemptionRate,
+      s.status,
+    ]),
+    [],
+    [
+      'Campaign',
+      'Sponsor',
+      'Status',
+      'Impressions',
+      'Engaged',
+      'Engagement rate %',
+      'Claimed',
+      'Redeemed',
+    ],
+    ...value.campaigns.map((c) => [
+      c.name,
+      c.sponsorName,
+      c.status,
+      c.impressions,
+      c.engagement,
+      c.rate,
+      c.claimed,
+      c.redeemed,
+    ]),
+    [],
+    [
+      'Sponsor',
+      'Package',
+      'Campaigns',
+      'Live campaigns',
+      'Impressions',
+      'Engaged',
+      'Engagement rate %',
+      'Vouchers claimed',
+    ],
+    ...value.sponsors.map((s) => [
+      s.name,
+      s.plan,
+      s.campaigns,
+      s.active,
+      s.impressions,
+      s.engagement,
+      s.rate,
+      s.claimed,
+    ]),
   ];
   const url = URL.createObjectURL(
     new Blob([lines.map((line) => line.map(render).join(',')).join('\r\n')], {
@@ -696,22 +1100,19 @@ function exportCsv(value: Overview) {
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+const pages: Record<string, [string, string]> = {
+  overview: ['Overview', 'A quick read on WiFi traffic, live stores and leading campaigns.'],
+  analytics: ['User analytics', 'How visitors reach the WiFi, when they come and what they share.'],
+  reports: ['Reports', 'Store, campaign and sponsor results to review and export.'],
+};
 export function Analytics({ mode = 'overview' }: { mode?: string }) {
   const [filters, setFilters] = useState<Filters>(defaults);
   const { value, error, connection, loading } = useAnalytics(filters);
   const { hosted, user } = useAdmin();
+  const [title, description] = pages[mode] ?? pages.overview;
   return (
     <>
-      <Title
-        title={mode === 'reports' ? 'Reports' : mode === 'analytics' ? 'User analytics' : 'Overview'}
-        description={
-          mode === 'reports'
-            ? 'Review and export store, campaign, and WiFi performance.'
-            : mode === 'analytics'
-              ? 'Understand how customers discover and use in-store WiFi.'
-              : 'Track WiFi engagement, sponsor campaigns, and store performance.'
-        }
-      >
+      <Title title={title} description={description}>
         <FilterBar filters={filters} setFilters={setFilters} />
         {mode === 'reports' && (
           <Button disabled={!value} onClick={() => value && exportCsv(value)}>
@@ -757,65 +1158,44 @@ export function Analytics({ mode = 'overview' }: { mode?: string }) {
       )}
       {value && (
         <>
-          <Metrics value={value} />
-          <div className="overview-grid">
-            <Trend value={value} />
-            <div className="overview-side">
-              <LiveCard value={value} canPresent={user.role !== 'Viewer'} />
-              <AccessMix value={value} />
-            </div>
-          </div>
-          <div className="overview-grid triple-grid">
-            <Busiest value={value} />
-            <VoucherGauge value={value} />
-            <Funnel value={value} />
-          </div>
-          <div className="overview-grid secondary-grid">
-            <CampaignTable value={value} />
-            <Feed value={value} connection={connection} showStatus={false} limit={4} />
-          </div>
-          <div className="overview-grid secondary-grid">
-            <Panel
-              title="Store performance"
-              description="Illustrative store locations"
-              action={
-                <Link className="inline-link" href="/dashboard/stores">
-                  View stores <ArrowRight size={14} />
-                </Link>
-              }
-            >
-              <div className="table-scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Store</th>
-                      <th>Connections</th>
-                      <th>Redemptions</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {value.stores.slice(0, mode === 'overview' ? 6 : 12).map((store) => (
-                      <tr key={store.id}>
-                        <td>
-                          <Link className="table-link" href={'/dashboard/stores/' + store.id}>
-                            <Store size={16} />
-                            {store.name}
-                          </Link>
-                        </td>
-                        <td>{format(store.users)}</td>
-                        <td>{format(store.redeemed)}</td>
-                        <td>
-                          <Badge>{store.status}</Badge>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          {mode === 'analytics' ? (
+            <>
+              <Kpis items={visitorKpis(value)} />
+              <div className="overview-grid">
+                <VisitorChart value={value} />
+                <div className="overview-side">
+                  <AccessMix value={value} />
+                  <Busiest value={value} />
+                </div>
               </div>
-            </Panel>
-            <Sponsors value={value} />
-          </div>
+              <div className="overview-grid secondary-grid">
+                <Funnel value={value} />
+                <Responses value={value} canEdit={user.role === 'Admin'} />
+              </div>
+            </>
+          ) : mode === 'reports' ? (
+            <div className="report-stack">
+              <PeriodSummary value={value} days={filters.days} />
+              <StoreReport value={value} />
+              <CampaignReport value={value} />
+              <SponsorReport value={value} />
+            </div>
+          ) : (
+            <>
+              <Kpis items={overviewKpis(value)} />
+              <div className="overview-grid">
+                <Trend value={value} />
+                <div className="overview-side">
+                  <LiveCard value={value} canPresent={user.role !== 'Viewer'} />
+                  <VoucherGauge value={value} />
+                </div>
+              </div>
+              <div className="overview-grid secondary-grid">
+                <CampaignTable value={value} />
+                <Feed value={value} connection={connection} showStatus={false} limit={4} />
+              </div>
+            </>
+          )}
           <p className="data-footnote">
             {shortDate(value.from)} to {shortDate(value.to)} ·{' '}
             {hosted ? 'MySQL workspace' : 'Shared local demo server'} · All customer and commercial data
