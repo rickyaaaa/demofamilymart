@@ -1,5 +1,6 @@
 import { hosted } from '@/lib/database';
 import { AuthForm } from '@/components/auth-form';
+import { AuthLayout } from '@/components/auth-layout';
 export default async function Reset({
   searchParams,
 }: {
@@ -7,11 +8,13 @@ export default async function Reset({
 }) {
   const query = await searchParams;
   return (
-    <AuthForm
-      mode="reset"
-      local={!hosted}
-      token={query.token}
-      invalid={!query.token || query.invalid === '1'}
-    />
+    <AuthLayout>
+      <AuthForm
+        mode="reset"
+        local={!hosted}
+        token={query.token}
+        invalid={!query.token || query.invalid === '1'}
+      />
+    </AuthLayout>
   );
 }

@@ -199,25 +199,8 @@
   .launch-footer {
     padding-inline: 16px;
   }
-  .auth-shell {
-    display: block;
-  }
-  .auth-brand-panel {
-    display: none;
-  }
-  .auth-entry {
-    padding: 21px 17px;
-    min-height: 100svh;
-  }
-  .auth-form-wrap {
-    padding: 31px 0;
-  }
-  .auth-form-wrap h1 {
-    font-size: 31px;
-  }
-  .mobile-brand {
-    display: block;
-    margin-bottom: 19px;
+  .auth-form-wrap input:not([type='checkbox']) {
+    font-size: 16px;
   }
   .top-profile > span:nth-child(2) {
     display: none;

@@ -1,0 +1,157 @@
+.page {
+  --curve: 72px;
+  display: grid;
+  grid-template-columns: 55fr 45fr;
+  min-height: 100svh;
+  background: var(--surface);
+}
+
+.photo {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  margin: 0;
+  overflow: hidden;
+  background: var(--surface-3);
+}
+
+.photo img {
+  width: 100%;
+  height: 100%;
+  /* Centers the store sign in the part the form panel leaves visible. */
+  object-position: 56% center;
+}
+
+/* Darkens the street at the bottom so the caption stays readable on the photo. */
+.photo::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 200px;
+  background: linear-gradient(to top, #000000b8, transparent);
+}
+
+.photo figcaption {
+  position: absolute;
+  z-index: 1;
+  left: 40px;
+  bottom: 40px;
+  max-width: 320px;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.sheet {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  min-width: 0;
+  margin-left: calc(var(--curve) * -1);
+  padding: 32px 48px;
+  border-top-left-radius: var(--curve);
+  background: var(--surface);
+}
+
+.top,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.top {
+  justify-content: space-between;
+}
+
+.home {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 12px;
+  border-radius: var(--radius-control);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.home:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.actions :global(.button-icon) {
+  width: 44px;
+  height: 44px;
+}
+
+.main {
+  display: grid;
+  align-items: center;
+  padding-block: 40px;
+}
+
+.footer {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-width: 860px), (orientation: portrait) {
+  .page {
+    --curve: 48px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .photo {
+    position: relative;
+    height: clamp(176px, 28svh, 360px);
+  }
+
+  .photo img {
+    object-position: center 36%;
+  }
+
+  .photo::after,
+  .photo figcaption {
+    display: none;
+  }
+
+  .sheet {
+    margin: calc(var(--curve) * -1) 0 0;
+    padding: 20px 24px 24px;
+  }
+
+  .main {
+    align-items: start;
+    padding-block: 32px;
+  }
+}
+
+@media (max-width: 380px) {
+  .actions {
+    gap: 0;
+  }
+
+  .home {
+    padding-inline: 4px;
+  }
+
+  .top :global(.brand-text strong) {
+    font-size: 18px;
+  }
+}
+
+@media (max-width: 340px) {
+  .sheet {
+    padding-inline: 16px;
+  }
+
+  .home svg {
+    display: none;
+  }
+}

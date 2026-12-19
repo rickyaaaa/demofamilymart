@@ -1,10 +1,9 @@
 'use client';
-import { ThemeScope, ThemeToggle } from '@/components/theme';
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, CheckCircle2, Wifi, Store, Gift } from 'lucide-react';
-import { Badge, Brand, ErrorState, Field } from './ui/shared';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff } from 'lucide-react';
+import { ErrorState, Field } from './ui/shared';
 import { Button } from './ui/button';
 import { errorText, request } from '@/lib/client';
 
@@ -48,14 +47,8 @@ export function AuthForm({
       setPending(false);
     }
   }
-  const form = (
+  return (
     <div className="auth-form-wrap">
-      {mode !== 'login' && (
-        <div className="mobile-brand">
-          <Brand />
-        </div>
-      )}
-      <Badge tone="blue">{local ? 'Local demo workspace' : 'Staff workspace'}</Badge>
       <h1>
         {mode === 'login'
           ? 'Sign in'
@@ -65,7 +58,7 @@ export function AuthForm({
       </h1>
       <p>
         {mode === 'login'
-          ? 'Access campaign management and retail media analytics.'
+          ? 'Use your staff account to open the workspace.'
           : mode === 'forgot'
             ? 'Enter your work email to request a recovery link.'
             : 'Use at least 12 characters.'}
@@ -102,9 +95,7 @@ export function AuthForm({
           )}
           {mode !== 'forgot' && (
             <div className="field">
-              <label htmlFor="account-password">
-                {mode === 'reset' ? 'New password' : 'Password'}
-              </label>
+              <label htmlFor="account-password">{mode === 'reset' ? 'New password' : 'Password'}</label>
               <div className="password-field">
                 <input
                   id="account-password"
@@ -113,7 +104,6 @@ export function AuthForm({
                   onChange={(e) => setPassword(e.target.value)}
                   minLength={mode === 'reset' ? 12 : undefined}
                   autoComplete={mode === 'reset' ? 'new-password' : 'current-password'}
-                  placeholder="Enter your password"
                   required
                 />
                 <button
@@ -147,7 +137,6 @@ export function AuthForm({
                 : mode === 'forgot'
                   ? 'Request recovery link'
                   : 'Update password'}
-            <ArrowRight size={17} />
           </Button>
           {mode !== 'login' && (
             <Link className="back-link" href="/login">
@@ -157,52 +146,5 @@ export function AuthForm({
         </form>
       )}
     </div>
-  );
-
-  if (mode === 'login') return form;
-
-  return (
-    <ThemeScope>
-      <main className="auth-shell">
-        <aside className="auth-brand-panel">
-          <Brand light />
-          <div className="auth-graphic">
-            <Wifi size={188} strokeWidth={0.7} />
-            <span />
-            <span />
-          </div>
-          <div className="auth-brand-content">
-            <h2>
-              FamilyMart WiFi
-              <br />
-              Media Platform
-            </h2>
-            <p>
-              Manage sponsored WiFi experiences, customer engagement, and voucher redemption from one
-              workspace.
-            </p>
-            <div className="auth-points">
-              <span>
-                <Store size={17} /> Multi-store campaigns
-              </span>
-              <span>
-                <Gift size={17} /> Digital rewards
-              </span>
-            </div>
-          </div>
-          <small>Unofficial concept demonstration</small>
-        </aside>
-        <section className="auth-entry">
-          <div className="auth-entry-top">
-            <Link className="back-link" href="/">
-              <ArrowLeft size={16} /> Demo home
-            </Link>
-            <ThemeToggle />
-          </div>
-          {form}
-          <span className="auth-entry-foot">FamilyMart WiFi Media · Unofficial demo</span>
-        </section>
-      </main>
-    </ThemeScope>
   );
 }
