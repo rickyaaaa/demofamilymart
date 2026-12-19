@@ -9,20 +9,8 @@ export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <ThemeScope>
       <div className={styles.page}>
-        <figure className={styles.photo}>
-          {/* The photo is sized by its height, so its width is 1.5 times the viewport height. */}
-          <img
-            src="/creative/familymart-storefront-front-1200.webp"
-            srcSet="/creative/familymart-storefront-front-768.webp 768w, /creative/familymart-storefront-front-1200.webp 1200w"
-            sizes="(max-width: 860px), (orientation: portrait) 100vw, 150vh"
-            width={1200}
-            height={800}
-            alt="FamilyMart storefront in Indonesia with its green and blue sign above the entrance"
-            fetchPriority="high"
-          />
-          <figcaption>Sponsored WiFi, rewards and store results in one workspace.</figcaption>
-        </figure>
-        <div className={styles.sheet}>
+        <div className={styles.photo} role="img" aria-label="FamilyMart storefront" />
+        <div className={styles.panel}>
           <header className={styles.top}>
             <Brand link={false} />
             <div className={styles.actions}>

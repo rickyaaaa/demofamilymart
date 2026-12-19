@@ -1,58 +1,49 @@
+/*
+ * Unsplash photos: light by Nicholas Yap (IwoMF_2qBTg), dark by ayumi kubo (VtWiBy8fSDM).
+ * They are backgrounds so the browser downloads only the one for the active theme.
+ */
 .page {
-  --curve: 72px;
-  display: grid;
-  grid-template-columns: 55fr 45fr;
+  position: relative;
   min-height: 100svh;
   background: var(--surface);
 }
 
+/*
+ * Both photos are 3:2. --height covers the area, and the x position keeps the right end of
+ * the store sign at 42vw, just before the fade starts (64% of 66vw).
+ */
 .photo {
-  position: sticky;
-  top: 0;
-  height: 100svh;
-  margin: 0;
-  overflow: hidden;
-  background: var(--surface-3);
+  --height: max(100svh, 44vw);
+  --x: min(0px, 42vw - 0.735 * var(--height));
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 66vw;
+  background: url('/creative/login-store-light-2000.webp') var(--x) center / auto var(--height) no-repeat;
+  mask-image: linear-gradient(
+    to right,
+    #000 64%,
+    #000000c7 72%,
+    #00000073 80%,
+    #00000026 89%,
+    transparent 97%
+  );
 }
 
-.photo img {
-  width: 100%;
-  height: 100%;
-  /* Centers the store sign in the part the form panel leaves visible. */
-  object-position: 56% center;
+:global(html[data-theme='dark']) .photo {
+  --height: max(100svh, 71vw);
+  --x: calc(42vw - 1.1625 * var(--height));
+  background-image: url('/creative/login-store-dark-2000.webp');
 }
 
-/* Darkens the street at the bottom so the caption stays readable on the photo. */
-.photo::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: 200px;
-  background: linear-gradient(to top, #000000b8, transparent);
-}
-
-.photo figcaption {
-  position: absolute;
-  z-index: 1;
-  left: 40px;
-  bottom: 40px;
-  max-width: 320px;
-  color: #fff;
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 1.5;
-}
-
-.sheet {
+.panel {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
-  min-width: 0;
-  margin-left: calc(var(--curve) * -1);
+  width: 40vw;
+  min-height: 100svh;
+  margin-left: auto;
   padding: 32px 48px;
-  border-top-left-radius: var(--curve);
-  background: var(--surface);
 }
 
 .top,
@@ -100,35 +91,61 @@
   font-size: 12px;
 }
 
-@media (max-width: 860px), (orientation: portrait) {
-  .page {
-    --curve: 48px;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
+@media (min-width: 2001px), (min-width: 861px) and (min-resolution: 1.5dppx) {
+  .photo {
+    background-image: url('/creative/login-store-light-2800.webp');
+  }
+
+  :global(html[data-theme='dark']) .photo {
+    background-image: url('/creative/login-store-dark-2800.webp');
+  }
+}
+
+/* Below this shape the sign no longer fits beside the form, so the photo moves on top. */
+@media (max-width: 860px), (max-aspect-ratio: 13/10) {
+  .photo,
+  :global(html[data-theme='dark']) .photo {
+    position: relative;
+    width: 100%;
+    height: clamp(176px, 34svh, 420px);
+    background-size: cover;
+    mask-image: linear-gradient(
+      to bottom,
+      #000 58%,
+      #000000b3 70%,
+      #00000059 82%,
+      #0000001a 92%,
+      transparent
+    );
   }
 
   .photo {
-    position: relative;
-    height: clamp(176px, 28svh, 360px);
+    background-position: 20% 10%;
   }
 
-  .photo img {
-    object-position: center 36%;
+  :global(html[data-theme='dark']) .photo {
+    background-position: 78% 45%;
   }
 
-  .photo::after,
-  .photo figcaption {
-    display: none;
-  }
-
-  .sheet {
-    margin: calc(var(--curve) * -1) 0 0;
-    padding: 20px 24px 24px;
+  .panel {
+    width: 100%;
+    min-height: calc(100svh - clamp(176px, 34svh, 420px));
+    padding: 8px 24px 24px;
   }
 
   .main {
     align-items: start;
     padding-block: 32px;
+  }
+}
+
+@media (max-width: 860px) {
+  .photo {
+    background-image: url('/creative/login-store-light-1200.webp');
+  }
+
+  :global(html[data-theme='dark']) .photo {
+    background-image: url('/creative/login-store-dark-1200.webp');
   }
 }
 
@@ -147,7 +164,7 @@
 }
 
 @media (max-width: 340px) {
-  .sheet {
+  .panel {
     padding-inline: 16px;
   }
 
