@@ -1,7 +1,4 @@
-/*
- * Unsplash photos: light by Nicholas Yap (IwoMF_2qBTg), dark by ayumi kubo (VtWiBy8fSDM).
- * They are backgrounds so the browser downloads only the one for the active theme.
- */
+/* Photo: FamilyMart Grand Galaxy City, Bekasi, by Alif Mikail (CC BY-SA 4.0), cropped. */
 .page {
   position: relative;
   min-height: 100svh;
@@ -9,30 +6,28 @@
 }
 
 /*
- * Both photos are 3:2. --height covers the area, and the x position keeps the right end of
- * the store sign at 42vw, just before the fade starts (64% of 66vw).
+ * The photo is 2:1. --height covers the area, and the x position keeps the end of the store
+ * name at 42vw, where the fade starts. The fade ends before the neighbour's banner.
  */
 .photo {
-  --height: max(100svh, 44vw);
-  --x: min(0px, 42vw - 0.735 * var(--height));
+  --height: max(100svh, 39vw);
+  --x: calc(42vw - 1.385 * var(--height));
   position: fixed;
   inset: 0 auto 0 0;
   width: 66vw;
-  background: url('/creative/login-store-light-2000.webp') var(--x) center / auto var(--height) no-repeat;
+  background: url('/creative/login-store-2000.webp') var(--x) center / auto var(--height) no-repeat;
   mask-image: linear-gradient(
     to right,
-    #000 64%,
-    #000000c7 72%,
-    #00000073 80%,
-    #00000026 89%,
-    transparent 97%
+    #000 42vw,
+    #000000c7 calc(42vw + 0.07 * var(--height)),
+    #00000073 calc(42vw + 0.13 * var(--height)),
+    #00000026 calc(42vw + 0.19 * var(--height)),
+    transparent calc(42vw + 0.25 * var(--height))
   );
 }
 
 :global(html[data-theme='dark']) .photo {
-  --height: max(100svh, 71vw);
-  --x: calc(42vw - 1.1625 * var(--height));
-  background-image: url('/creative/login-store-dark-2000.webp');
+  filter: brightness(0.62) saturate(0.9);
 }
 
 .panel {
@@ -87,28 +82,38 @@
 }
 
 .footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
   color: var(--muted);
   font-size: 12px;
 }
 
-@media (min-width: 2001px), (min-width: 861px) and (min-resolution: 1.5dppx) {
-  .photo {
-    background-image: url('/creative/login-store-light-2800.webp');
-  }
+.footer a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 
-  :global(html[data-theme='dark']) .photo {
-    background-image: url('/creative/login-store-dark-2800.webp');
+.footer a:hover {
+  color: var(--ink);
+}
+
+@media (min-width: 1601px), (min-width: 861px) and (min-resolution: 1.5dppx) {
+  .photo {
+    background-image: url('/creative/login-store-2800.webp');
   }
 }
 
 /* Below this shape the sign no longer fits beside the form, so the photo moves on top. */
 @media (max-width: 860px), (max-aspect-ratio: 13/10) {
-  .photo,
-  :global(html[data-theme='dark']) .photo {
+  .photo {
+    --box: clamp(176px, 34svh, 420px);
+    --height: max(1.5 * var(--box), 65vw);
     position: relative;
     width: 100%;
-    height: clamp(176px, 34svh, 420px);
-    background-size: cover;
+    height: var(--box);
+    background-position: calc(100vw - 1.6 * var(--height)) calc(0.4 * var(--box) - 0.61 * var(--height));
     mask-image: linear-gradient(
       to bottom,
       #000 58%,
@@ -117,14 +122,6 @@
       #0000001a 92%,
       transparent
     );
-  }
-
-  .photo {
-    background-position: 20% 10%;
-  }
-
-  :global(html[data-theme='dark']) .photo {
-    background-position: 78% 45%;
   }
 
   .panel {
@@ -141,11 +138,7 @@
 
 @media (max-width: 860px) {
   .photo {
-    background-image: url('/creative/login-store-light-1200.webp');
-  }
-
-  :global(html[data-theme='dark']) .photo {
-    background-image: url('/creative/login-store-dark-1200.webp');
+    background-image: url('/creative/login-store-1600.webp');
   }
 }
 

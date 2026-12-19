@@ -9,7 +9,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <ThemeScope>
       <div className={styles.page}>
-        <div className={styles.photo} role="img" aria-label="FamilyMart storefront" />
+        <div className={styles.photo} role="img" aria-label="FamilyMart store sign in Bekasi" />
         <div className={styles.panel}>
           <header className={styles.top}>
             <Brand link={false} />
@@ -21,7 +21,16 @@ export function AuthLayout({ children }: { children: ReactNode }) {
             </div>
           </header>
           <main className={styles.main}>{children}</main>
-          <footer className={styles.footer}>Unofficial concept demo</footer>
+          <footer className={styles.footer}>
+            <span>Unofficial concept demo</span>
+            <span>
+              Photo:{' '}
+              <a href="https://commons.wikimedia.org/wiki/File:FamilyMart_Grand_Galaxy_City.jpg">
+                Alif Mikail
+              </a>
+              , <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, cropped
+            </span>
+          </footer>
         </div>
       </div>
     </ThemeScope>
