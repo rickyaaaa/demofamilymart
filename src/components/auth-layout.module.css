@@ -1,4 +1,3 @@
-/* Photo: FamilyMart Grand Galaxy City, Bekasi, by Alif Mikail (CC BY-SA 4.0), cropped. */
 .page {
   position: relative;
   min-height: 100svh;
@@ -6,23 +5,23 @@
 }
 
 /*
- * The photo is 2:1. --height covers the area, and the x position keeps the end of the store
- * name at 42vw, where the fade starts. The fade ends before the neighbour's banner.
+ * --height covers the area, and the x position keeps the end of the store name just before
+ * 44vw, where the fade starts.
  */
 .photo {
-  --height: max(100svh, 39vw);
-  --x: calc(42vw - 1.385 * var(--height));
+  --height: max(100svh, 57vw);
+  --x: calc(44vw - 0.78 * var(--height));
   position: fixed;
   inset: 0 auto 0 0;
   width: 66vw;
-  background: url('/creative/login-store-2000.webp') var(--x) center / auto var(--height) no-repeat;
+  background: url('/creative/login-store.webp') var(--x) 15% / auto var(--height) no-repeat;
   mask-image: linear-gradient(
     to right,
-    #000 42vw,
-    #000000c7 calc(42vw + 0.07 * var(--height)),
-    #00000073 calc(42vw + 0.13 * var(--height)),
-    #00000026 calc(42vw + 0.19 * var(--height)),
-    transparent calc(42vw + 0.25 * var(--height))
+    #000 44vw,
+    #000000c7 49vw,
+    #00000073 54vw,
+    #00000026 59vw,
+    transparent 64vw
   );
 }
 
@@ -82,38 +81,20 @@
 }
 
 .footer {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 16px;
   color: var(--muted);
   font-size: 12px;
-}
-
-.footer a {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.footer a:hover {
-  color: var(--ink);
-}
-
-@media (min-width: 1601px), (min-width: 861px) and (min-resolution: 1.5dppx) {
-  .photo {
-    background-image: url('/creative/login-store-2800.webp');
-  }
 }
 
 /* Below this shape the sign no longer fits beside the form, so the photo moves on top. */
 @media (max-width: 860px), (max-aspect-ratio: 13/10) {
   .photo {
     --box: clamp(176px, 34svh, 420px);
-    --height: max(1.5 * var(--box), 65vw);
+    --height: max(1.3 * var(--box), 71vw);
     position: relative;
     width: 100%;
     height: var(--box);
-    background-position: calc(100vw - 1.6 * var(--height)) calc(0.4 * var(--box) - 0.61 * var(--height));
+    background-position: min(0px, 50vw - 0.515 * var(--height))
+      min(0px, 0.4 * var(--box) - 0.23 * var(--height));
     mask-image: linear-gradient(
       to bottom,
       #000 58%,
@@ -133,12 +114,6 @@
   .main {
     align-items: start;
     padding-block: 32px;
-  }
-}
-
-@media (max-width: 860px) {
-  .photo {
-    background-image: url('/creative/login-store-1600.webp');
   }
 }
 
