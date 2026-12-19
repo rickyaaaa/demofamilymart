@@ -5,12 +5,12 @@
 }
 
 /*
- * --height covers the area, and the x position keeps the end of the store name just before
- * 44vw, where the fade starts.
+ * --height covers the area, and the x position keeps the store name left of 44vw, where the
+ * fade starts.
  */
 .photo {
   --height: max(100svh, 57vw);
-  --x: calc(44vw - 0.78 * var(--height));
+  --x: min(0px, 44vw - 0.628 * var(--height));
   position: fixed;
   inset: 0 auto 0 0;
   width: 66vw;
@@ -89,11 +89,11 @@
 @media (max-width: 860px), (max-aspect-ratio: 13/10) {
   .photo {
     --box: clamp(176px, 34svh, 420px);
-    --height: max(1.3 * var(--box), 71vw);
+    --height: max(1.3 * var(--box), 80vw);
     position: relative;
     width: 100%;
     height: var(--box);
-    background-position: min(0px, 50vw - 0.515 * var(--height))
+    background-position: min(0px, 50vw - 0.364 * var(--height))
       min(0px, 0.4 * var(--box) - 0.23 * var(--height));
     mask-image: linear-gradient(
       to bottom,
