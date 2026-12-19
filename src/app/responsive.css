@@ -275,6 +275,32 @@
   .table-link {
     min-width: 176px;
   }
+  /* The name column stays pinned here, so it drops its icon to leave room for the numbers. */
+  .report-table .table-link,
+  .report-table .report-name,
+  .report-table .report-toggle {
+    width: 124px;
+    min-width: 0;
+    min-height: 44px;
+  }
+  .report-table .table-link > :first-child {
+    display: none;
+  }
+  .report-table .report-toggle {
+    gap: 6px;
+  }
+  .report-table .report-toggle small {
+    white-space: normal;
+  }
+  .report-table .report-strong {
+    white-space: nowrap;
+  }
+  .report-previous {
+    display: none;
+  }
+  .report-table .report-was {
+    display: block;
+  }
   .game-glyph {
     width: 36px;
     height: 36px;

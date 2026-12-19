@@ -2492,9 +2492,95 @@ html[data-theme='dark'] .live-card-head a {
   gap: 20px;
   margin-bottom: 20px;
 }
+.report-scroll {
+  border-radius: 0 0 calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px);
+}
+.report-scroll:focus-visible {
+  outline-offset: -2px;
+}
+/* Columns that run past the edge fade out, so a cut-off table reads as scrollable. */
+.report-scroll[data-hidden~='right'] {
+  mask-image: linear-gradient(to left, transparent, #000 40px);
+}
+/* Separate borders: collapsed ones do not travel with sticky cells. */
+.report-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.report-table tr > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+.report-table thead tr > :first-child,
+.report-table tbody tr:hover > :first-child,
+.report-table tfoot tr > :first-child,
+.report-table tfoot tr > * {
+  background: var(--surface-2);
+}
+.report-scroll[data-hidden~='left'] .report-table tr > :first-child {
+  box-shadow: 1px 0 0 var(--border-strong);
+}
+.report-table tfoot tr > * {
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
 .report-table .num {
   text-align: right;
   white-space: nowrap;
+}
+.report-table .delta {
+  display: inline;
+  padding: 0;
+  background: none;
+  font-size: 13px;
+}
+.report-table .delta svg {
+  display: inline;
+  margin-right: 2px;
+  vertical-align: -1px;
+}
+@media (max-width: 1200px) {
+  .report-table th:not(:first-child),
+  .report-table td:not(:first-child) {
+    padding-left: 8px;
+  }
+  .report-table th:not(:last-child),
+  .report-table td:not(:last-child) {
+    padding-right: 8px;
+  }
+}
+.report-was {
+  display: none;
+}
+.report-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.report-toggle:hover {
+  color: var(--deep-blue);
+}
+.report-toggle svg {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.report-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
 }
 .report-table .table-link {
   min-width: 196px;

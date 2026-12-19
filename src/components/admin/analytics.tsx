@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Activity,
   ArrowDownRight,
@@ -215,12 +215,20 @@ export function Feed({
 }
 function Delta({ current, previous }: { current: number; previous: number }) {
   if (!previous) return null;
-  const change = Math.round(((current - previous) / previous) * 1000) / 10;
-  const down = change < 0;
+  return <Change amount={Math.round(((current - previous) / previous) * 1000) / 10} unit="%" />;
+}
+function Change({ amount, unit }: { amount: number; unit: string }) {
+  if (!amount) return <span className="delta">0{unit}</span>;
+  const down = amount < 0;
   return (
     <span className={'delta ' + (down ? 'delta-down' : 'delta-up')}>
-      {down ? <ArrowDownRight size={12} /> : <ArrowUpRight size={12} />}
-      {Math.abs(change)}%
+      {down ? (
+        <ArrowDownRight size={12} role="img" aria-label="Down" />
+      ) : (
+        <ArrowUpRight size={12} role="img" aria-label="Up" />
+      )}
+      {Math.abs(amount)}
+      {unit}
     </span>
   );
 }
@@ -832,6 +840,39 @@ function Responses({ value, canEdit }: { value: Overview; canEdit: boolean }) {
   );
 }
 const none = <span className="muted-text">n/a</span>;
+const percent = (part: number, whole: number) =>
+  whole ? Math.round((part / whole) * 1000) / 10 + '%' : none;
+const sum = <T,>(rows: T[], pick: (row: T) => number) => rows.reduce((n, row) => n + pick(row), 0);
+const hiddenSides = (el: HTMLElement) =>
+  [el.scrollLeft > 1 && 'left', el.scrollLeft + el.clientWidth < el.scrollWidth - 1 && 'right']
+    .filter(Boolean)
+    .join(' ');
+function ReportTable({ label, children }: { label: string; children: ReactNode }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const [hidden, setHidden] = useState('');
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setHidden(hiddenSides(el)));
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div
+      ref={scroller}
+      className="table-scroll report-scroll"
+      data-hidden={hidden}
+      onScroll={(event) => setHidden(hiddenSides(event.currentTarget))}
+      role="region"
+      aria-label={label}
+      // Focusable only while it scrolls, so arrow keys can reach the hidden columns.
+      tabIndex={hidden ? 0 : undefined}
+    >
+      <table className="report-table">{children}</table>
+    </div>
+  );
+}
 function PeriodSummary({ value, days }: { value: Overview; days: number }) {
   const p = value.previous;
   const rows: [string, number, number][] = [
@@ -854,188 +895,244 @@ function PeriodSummary({ value, days }: { value: Overview; days: number }) {
         ' days before'
       }
     >
-      <div className="table-scroll">
-        <table className="report-table">
-          <thead>
-            <tr>
-              <th>Metric</th>
-              <th className="num">This period</th>
-              <th className="num">Previous period</th>
-              <th className="num">Change</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(([label, now, before]) => (
-              <tr key={label}>
-                <td className="report-strong">{label}</td>
-                <td className="num">{format(now)}</td>
-                <td className="num">{before ? format(before) : none}</td>
-                <td className="num">{before ? <Delta current={now} previous={before} /> : none}</td>
-              </tr>
-            ))}
-            <tr>
-              <td className="report-strong">Redemption rate</td>
-              <td className="num">{value.redemptionRate}%</td>
-              <td className="num">{p.claimed ? previousRate + '%' : none}</td>
+      <ReportTable label="Period summary">
+        <thead>
+          <tr>
+            <th>Metric</th>
+            <th className="num">This period</th>
+            <th className="num report-previous">Previous period</th>
+            <th className="num">Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([label, now, before]) => (
+            <tr key={label}>
+              <td className="report-strong">{label}</td>
               <td className="num">
-                {p.claimed
-                  ? (points > 0 ? '+' : points < 0 ? '−' : '') + Math.abs(points) + ' pts'
-                  : none}
+                {format(now)}
+                {before > 0 && <small className="report-was">was {format(before)}</small>}
               </td>
+              <td className="num report-previous">{before ? format(before) : none}</td>
+              <td className="num">{before ? <Delta current={now} previous={before} /> : none}</td>
             </tr>
-          </tbody>
-        </table>
-      </div>
+          ))}
+          <tr>
+            <td className="report-strong">Redemption rate</td>
+            <td className="num">
+              {percent(value.redeemed, value.claimed)}
+              {p.claimed > 0 && <small className="report-was">was {previousRate}%</small>}
+            </td>
+            <td className="num report-previous">{percent(p.redeemed, p.claimed)}</td>
+            <td className="num">
+              {p.claimed && value.claimed ? <Change amount={points} unit=" pts" /> : none}
+            </td>
+          </tr>
+        </tbody>
+      </ReportTable>
     </Panel>
   );
 }
 function StoreReport({ value }: { value: Overview }) {
+  const { stores } = value;
+  const users = sum(stores, (s) => s.users);
+  const previousUsers = sum(stores, (s) => s.previousUsers);
+  const claimed = sum(stores, (s) => s.claimed);
+  const redeemed = sum(stores, (s) => s.redeemed);
   return (
     <Panel title="Stores" description="Every store in this view, busiest first">
-      <div className="table-scroll">
-        <table className="report-table">
-          <thead>
-            <tr>
-              <th>Store</th>
-              <th className="num">WiFi users</th>
-              <th className="num">Change</th>
-              <th className="num">Impressions</th>
-              <th className="num">Claimed</th>
-              <th className="num">Redeemed</th>
-              <th className="num">Redemption</th>
-              <th>Status</th>
+      <ReportTable label="Stores">
+        <thead>
+          <tr>
+            <th>Store</th>
+            <th className="num">WiFi users</th>
+            <th className="num">Change</th>
+            <th className="num">Impressions</th>
+            <th className="num">Claimed</th>
+            <th className="num">Redeemed</th>
+            <th className="num">Redemption</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {stores.map((store) => (
+            <tr key={store.id}>
+              <td>
+                <Link className="table-link" href={'/dashboard/stores/' + store.id}>
+                  <Store size={16} />
+                  <span>
+                    {store.name}
+                    <small>{store.code}</small>
+                  </span>
+                </Link>
+              </td>
+              <td className="num">{format(store.users)}</td>
+              <td className="num">
+                {store.previousUsers ? (
+                  <Delta current={store.users} previous={store.previousUsers} />
+                ) : (
+                  none
+                )}
+              </td>
+              <td className="num">{format(store.impressions)}</td>
+              <td className="num">{format(store.claimed)}</td>
+              <td className="num">{format(store.redeemed)}</td>
+              <td className="num">{percent(store.redeemed, store.claimed)}</td>
+              <td>
+                <Badge>{store.status}</Badge>
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {value.stores.map((store) => (
-              <tr key={store.id}>
-                <td>
-                  <Link className="table-link" href={'/dashboard/stores/' + store.id}>
-                    <Store size={16} />
-                    <span>
-                      {store.name}
-                      <small>{store.code}</small>
-                    </span>
-                  </Link>
-                </td>
-                <td className="num">{format(store.users)}</td>
-                <td className="num">
-                  {store.previousUsers ? (
-                    <Delta current={store.users} previous={store.previousUsers} />
-                  ) : (
-                    none
-                  )}
-                </td>
-                <td className="num">{format(store.impressions)}</td>
-                <td className="num">{format(store.claimed)}</td>
-                <td className="num">{format(store.redeemed)}</td>
-                <td className="num">{store.redemptionRate}%</td>
-                <td>
-                  <Badge>{store.status}</Badge>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {!value.stores.length && <Empty title="No stores" />}
+          ))}
+        </tbody>
+        {stores.length > 1 && (
+          <tfoot>
+            <tr>
+              <th scope="row">Total</th>
+              <td className="num">{format(users)}</td>
+              <td className="num">
+                {previousUsers ? <Delta current={users} previous={previousUsers} /> : none}
+              </td>
+              <td className="num">{format(sum(stores, (s) => s.impressions))}</td>
+              <td className="num">{format(claimed)}</td>
+              <td className="num">{format(redeemed)}</td>
+              <td className="num">{percent(redeemed, claimed)}</td>
+              <td />
+            </tr>
+          </tfoot>
+        )}
+      </ReportTable>
+      {!stores.length && <Empty title="No stores" />}
     </Panel>
   );
 }
+type CampaignRow = Overview['campaigns'][number];
+function CampaignNumbers({ rows, rated = true }: { rows: CampaignRow[]; rated?: boolean }) {
+  const impressions = sum(rows, (c) => c.impressions);
+  const engagement = sum(rows, (c) => c.engagement);
+  return (
+    <>
+      <td className="num">{format(impressions)}</td>
+      <td className="num">{format(engagement)}</td>
+      <td className="num">{rated ? percent(engagement, impressions) : none}</td>
+      <td className="num">{format(sum(rows, (c) => c.claimed))}</td>
+      <td className="num">{format(sum(rows, (c) => c.redeemed))}</td>
+    </>
+  );
+}
 function CampaignReport({ value }: { value: Overview }) {
+  const [open, setOpen] = useState(false);
+  const { campaigns } = value;
   // Rates on a handful of impressions (test runs) read as 100% and mislead sponsors.
-  const floor = (value.campaigns[0]?.impressions ?? 0) * 0.01;
+  const floor = (campaigns[0]?.impressions ?? 0) * 0.01;
+  const ranked = campaigns.filter((c) => c.impressions >= floor);
+  const low = campaigns.filter((c) => c.impressions < floor);
+  const row = (c: CampaignRow, rated: boolean) => (
+    <tr key={c.id}>
+      <td>
+        <Link className="table-link" href={'/dashboard/campaigns/' + c.id}>
+          <GameGlyph game={c.game} />
+          <span>
+            {c.name}
+            <small>{c.sponsorName}</small>
+          </span>
+        </Link>
+      </td>
+      <td>
+        <Badge>{c.status}</Badge>
+      </td>
+      <CampaignNumbers rows={[c]} rated={rated} />
+    </tr>
+  );
   return (
     <Panel title="Campaigns" description="Every campaign, ranked by sponsored impressions">
-      <div className="table-scroll">
-        <table className="report-table">
-          <thead>
+      <ReportTable label="Campaigns">
+        <thead>
+          <tr>
+            <th>Campaign</th>
+            <th>Status</th>
+            <th className="num">Impressions</th>
+            <th className="num">Engaged</th>
+            <th className="num">Rate</th>
+            <th className="num">Claimed</th>
+            <th className="num">Redeemed</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ranked.map((c) => row(c, true))}
+          {low.length > 0 && (
             <tr>
-              <th>Campaign</th>
-              <th>Status</th>
-              <th className="num">Impressions</th>
-              <th className="num">Engaged</th>
-              <th className="num">Rate</th>
-              <th className="num">Claimed</th>
-              <th className="num">Redeemed</th>
+              <td>
+                <button
+                  type="button"
+                  className="report-toggle"
+                  aria-expanded={open}
+                  onClick={() => setOpen(!open)}
+                >
+                  <ChevronDown size={16} />
+                  <span>
+                    {low.length} low-traffic {low.length === 1 ? 'campaign' : 'campaigns'}
+                    <small>Under 1% of the top campaign</small>
+                  </span>
+                </button>
+              </td>
+              <td />
+              <CampaignNumbers rows={low} rated={false} />
             </tr>
-          </thead>
-          <tbody>
-            {value.campaigns.map((c) => (
-              <tr key={c.id}>
-                <td>
-                  <Link className="table-link" href={'/dashboard/campaigns/' + c.id}>
-                    <GameGlyph game={c.game} />
-                    <span>
-                      {c.name}
-                      <small>{c.sponsorName}</small>
-                    </span>
-                  </Link>
-                </td>
-                <td>
-                  <Badge>{c.status}</Badge>
-                </td>
-                <td className="num">{format(c.impressions)}</td>
-                <td className="num">{format(c.engagement)}</td>
-                <td className="num">
-                  {c.impressions && c.impressions >= floor ? (
-                    c.rate + '%'
-                  ) : (
-                    <span className="muted-text">Low traffic</span>
-                  )}
-                </td>
-                <td className="num">{format(c.claimed)}</td>
-                <td className="num">{format(c.redeemed)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {!value.campaigns.length && <Empty title="No campaigns" />}
+          )}
+          {open && low.map((c) => row(c, false))}
+        </tbody>
+        {campaigns.length > 1 && (
+          <tfoot>
+            <tr>
+              <th scope="row">Total</th>
+              <td />
+              <CampaignNumbers rows={campaigns} />
+            </tr>
+          </tfoot>
+        )}
+      </ReportTable>
+      {!campaigns.length && <Empty title="No campaigns" />}
     </Panel>
   );
 }
 function SponsorReport({ value }: { value: Overview }) {
-  const total = value.sponsors.reduce((n, s) => n + s.impressions, 0);
+  const total = sum(value.sponsors, (s) => s.impressions);
   const sponsors = [...value.sponsors].sort((a, b) => b.impressions - a.impressions);
   return (
     <Panel title="Sponsors" description="Delivery per sponsor, for package reviews">
-      <div className="table-scroll">
-        <table className="report-table">
-          <thead>
-            <tr>
-              <th>Sponsor</th>
-              <th className="num">Campaigns</th>
-              <th className="num">Impressions</th>
-              <th className="num">Share</th>
-              <th className="num">Engaged</th>
-              <th className="num">Rate</th>
-              <th className="num">Vouchers claimed</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sponsors.map((s) => (
-              <tr key={s.id}>
-                <td>
-                  <span className="report-name">
-                    <i style={{ backgroundColor: s.color }} />
-                    <span>
-                      {s.name}
-                      <small>{s.plan} package</small>
-                    </span>
+      <ReportTable label="Sponsors">
+        <thead>
+          <tr>
+            <th>Sponsor</th>
+            <th className="num">Campaigns</th>
+            <th className="num">Impressions</th>
+            <th className="num">Share</th>
+            <th className="num">Engaged</th>
+            <th className="num">Rate</th>
+            <th className="num">Vouchers claimed</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sponsors.map((s) => (
+            <tr key={s.id}>
+              <td>
+                <span className="report-name">
+                  <i style={{ backgroundColor: s.color }} />
+                  <span>
+                    {s.name}
+                    <small>{s.plan} package</small>
                   </span>
-                </td>
-                <td className="num">{s.campaigns ? s.active + ' of ' + s.campaigns + ' live' : none}</td>
-                <td className="num">{format(s.impressions)}</td>
-                <td className="num">{share(s.impressions, total)}%</td>
-                <td className="num">{format(s.engagement)}</td>
-                <td className="num">{s.rate}%</td>
-                <td className="num">{format(s.claimed)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                </span>
+              </td>
+              <td className="num">{s.campaigns ? s.active + ' of ' + s.campaigns + ' live' : none}</td>
+              <td className="num">{format(s.impressions)}</td>
+              <td className="num">{s.campaigns && total ? share(s.impressions, total) + '%' : none}</td>
+              <td className="num">{format(s.engagement)}</td>
+              <td className="num">{percent(s.engagement, s.impressions)}</td>
+              <td className="num">{format(s.claimed)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </ReportTable>
       {!value.sponsors.length && <Empty title="No sponsors" />}
     </Panel>
   );
@@ -1083,7 +1180,7 @@ function exportCsv(value: Overview) {
       s.impressions,
       s.claimed,
       s.redeemed,
-      s.redemptionRate,
+      s.claimed ? s.redemptionRate : '',
       s.status,
     ]),
     [],
@@ -1103,7 +1200,7 @@ function exportCsv(value: Overview) {
       c.status,
       c.impressions,
       c.engagement,
-      c.rate,
+      c.impressions ? c.rate : '',
       c.claimed,
       c.redeemed,
     ]),
@@ -1125,7 +1222,7 @@ function exportCsv(value: Overview) {
       s.active,
       s.impressions,
       s.engagement,
-      s.rate,
+      s.impressions ? s.rate : '',
       s.claimed,
     ]),
   ];
